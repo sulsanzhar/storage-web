@@ -1,0 +1,26 @@
+{
+  "Metadata": {
+    "title": "Storage Spaces",
+    "description": "Rent a storage space from people near you, or earn from your unused space."
+  },
+  "Home": {
+    "title": "Find space for your things",
+    "subtitle": "A peer-to-peer platform that connects people who have free space with people who need it."
+  },
+  "LocaleSwitcher": {
+    "label": "Language",
+    "en": "English",
+    "kk": "Қазақша",
+    "ru": "Русский"
+  },
+  "Error": {
+    "title": "Something went wrong",
+    "description": "An unexpected error occurred. Please try again.",
+    "retry": "Try again"
+  },
+  "NotFound": {
+    "title": "Page not found",
+    "description": "The page you are looking for does not exist or has been moved.",
+    "home": "Back to home"
+  }
+}

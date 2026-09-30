@@ -1,0 +1,21 @@
+@use "variables" as *;
+
+.root {
+  display: inline-flex;
+  align-items: center;
+  gap: $space-2;
+}
+
+.label {
+  font-size: 0.875rem;
+  opacity: 0.75;
+}
+
+.select {
+  padding: $space-1 $space-2;
+  border: 1px solid currentColor;
+  border-radius: $radius-sm;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
