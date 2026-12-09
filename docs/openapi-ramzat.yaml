@@ -1,0 +1,248 @@
+openapi: 3.1.0
+info:
+  title: Storage Spaces API — Accounts, Chats & Notifications (Ramzat)
+  version: 1.0.0
+  description: |
+    Общий запуск API, сессии и права для всех четырёх модулей (Рамзат, Санжар, Амиржан, Адылжан),
+    а также маршруты авторизации, профиля, чатов, уведомлений и приёма доменных событий.
+servers:
+  - url: http://localhost:3001
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: ss_session
+  schemas:
+    ApiError:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: string, example: UNAUTHORIZED }
+            message: { type: string, example: Требуется вход в аккаунт }
+            details: { type: object }
+paths:
+  /api/health:
+    get:
+      summary: Проверка состояния API и PostgreSQL
+      responses:
+        '200': { description: OK }
+  /api/auth/register:
+    post:
+      summary: Регистрация по телефону с паролем и согласием
+      responses:
+        '201': { description: Пользователь создан и вошёл в систему }
+  /api/auth/login:
+    post:
+      summary: Вход по телефону и паролю
+      responses:
+        '200': { description: Успешный вход }
+  /api/auth/sms/request:
+    post:
+      summary: Запрос SMS-кода (login или password_reset) с лимитом повторной отправки
+      responses:
+        '200': { description: Код отправлен }
+  /api/auth/sms/verify:
+    post:
+      summary: Подтверждение SMS-кода с лимитом попыток
+      responses:
+        '200': { description: Успешный вход }
+  /api/auth/password/reset-confirm:
+    post:
+      summary: Подтверждение восстановления пароля по SMS-коду
+      responses:
+        '200': { description: Пароль обновлён, старые сессии отозваны }
+  /api/auth/social/google:
+    post:
+      summary: Тестовый сценарий входа через Google
+      responses:
+        '200': { description: Успешный вход }
+  /api/auth/social/apple:
+    post:
+      summary: Тестовый сценарий входа через Apple
+      responses:
+        '200': { description: Успешный вход }
+  /api/auth/social/telegram:
+    post:
+      summary: Тестовый сценарий входа через Telegram
+      responses:
+        '200': { description: Успешный вход }
+  /api/auth/logout:
+    post:
+      summary: Выход из текущей или всех сессий
+      security: [{ sessionCookie: [] }]
+      responses:
+        '200': { description: Сессия завершена }
+  /api/me:
+    get:
+      summary: Текущий авторизованный профиль
+      security: [{ sessionCookie: [] }]
+      responses:
+        '200': { description: Профиль пользователя }
+    patch:
+      summary: Обновление имени, email, города, основной роли
+      security: [{ sessionCookie: [] }]
+      responses:
+        '200': { description: Обновлённый профиль }
+    delete:
+      summary: Удаление аккаунта (проверяет активные и будущие аренды через модуль Адылжана)
+      security: [{ sessionCookie: [] }]
+      responses:
+        '200': { description: Аккаунт удалён }
+        '409': { description: Есть активные или будущие аренды }
+  /api/me/avatar:
+    post:
+      summary: Загрузка аватара JPG/PNG до 5 МБ
+      security: [{ sessionCookie: [] }]
+      responses:
+        '200': { description: Аватар обновлён }
+    delete:
+      summary: Удаление аватара
+      security: [{ sessionCookie: [] }]
+      responses:
+        '200': { description: Аватар удалён }
+  /api/me/phone/request-change:
+    post:
+      summary: Запрос SMS-кода для смены номера телефона
+      security: [{ sessionCookie: [] }]
+      responses:
+        '200': { description: Код отправлен }
+  /api/me/phone/confirm-change:
+    post:
+      summary: Подтверждение смены номера телефона по SMS-коду
+      security: [{ sessionCookie: [] }]
+      responses:
+        '200': { description: Номер обновлён }
+  /api/me/password:
+    patch:
+      summary: Смена пароля
+      security: [{ sessionCookie: [] }]
+      responses:
+        '200': { description: Пароль обновлён }
+  /api/me/sessions:
+    get:
+      summary: Список активных устройств и сессий
+      security: [{ sessionCookie: [] }]
+      responses:
+        '200': { description: Список сессий }
+    delete:
+      summary: Завершить все другие (или все) сессии
+      security: [{ sessionCookie: [] }]
+      responses:
+        '200': { description: Сессии завершены }
+  /api/me/sessions/{sessionId}:
+    delete:
+      summary: Завершить выбранную сессию
+      security: [{ sessionCookie: [] }]
+      responses:
+        '200': { description: Сессия завершена }
+  /api/users/{id}/public:
+    get:
+      summary: Публичный профиль пользователя (без закрытых данных)
+      responses:
+        '200': { description: Публичный профиль }
+  /api/chats:
+    get:
+      summary: Список чатов текущего пользователя с поиском и фильтрами
+      security: [{ sessionCookie: [] }]
+      responses:
+        '200': { description: Список чатов }
+    post:
+      summary: Открыть или продолжить диалог по объявлению/брони или с поддержкой
+      security: [{ sessionCookie: [] }]
+      responses:
+        '201': { description: Диалог открыт }
+  /api/chats/{id}:
+    get:
+      summary: Получить чат и историю сообщений (только участник)
+      security: [{ sessionCookie: [] }]
+      responses:
+        '200': { description: Данные чата }
+        '403': { description: Доступ запрещён }
+    delete:
+      summary: Удалить диалог для себя
+      security: [{ sessionCookie: [] }]
+      responses:
+        '200': { description: Диалог скрыт для текущего пользователя }
+  /api/chats/{id}/messages:
+    post:
+      summary: Отправить сообщение (текст и/или фото/файл до 20 МБ)
+      security: [{ sessionCookie: [] }]
+      responses:
+        '201': { description: Сообщение отправлено }
+  /api/chats/{id}/read:
+    post:
+      summary: Отметить чат прочитанным
+      security: [{ sessionCookie: [] }]
+      responses:
+        '200': { description: Прочитано }
+  /api/chats/{id}/draft:
+    patch:
+      summary: Сохранить черновик сообщения
+      security: [{ sessionCookie: [] }]
+      responses:
+        '200': { description: Черновик сохранён }
+  /api/chats/{id}/archive:
+    patch:
+      summary: Перенести чат в архив или восстановить из архива
+      security: [{ sessionCookie: [] }]
+      responses:
+        '200': { description: Статус архива обновлён }
+  /api/chats/{id}/report:
+    post:
+      summary: Отправить жалобу на диалог
+      security: [{ sessionCookie: [] }]
+      responses:
+        '201': { description: Жалоба зарегистрирована }
+  /api/notifications:
+    get:
+      summary: Список уведомлений и общий счётчик непрочитанных
+      security: [{ sessionCookie: [] }]
+      responses:
+        '200': { description: Список уведомлений }
+  /api/notifications/{id}/read:
+    patch:
+      summary: Отметить одно уведомление прочитанным
+      security: [{ sessionCookie: [] }]
+      responses:
+        '200': { description: Прочитано }
+  /api/notifications/read-all:
+    post:
+      summary: Отметить все уведомления прочитанными
+      security: [{ sessionCookie: [] }]
+      responses:
+        '200': { description: Все прочитаны }
+  /api/me/notification-settings:
+    get:
+      summary: Получить матрицу каналов уведомлений и статус Telegram
+      security: [{ sessionCookie: [] }]
+      responses:
+        '200': { description: Настройки уведомлений }
+    put:
+      summary: Сохранить матрицу каналов уведомлений и привязку Telegram
+      security: [{ sessionCookie: [] }]
+      responses:
+        '200': { description: Настройки сохранены }
+  /api/events:
+    post:
+      summary: Приём доменных событий других модулей с дедупликацией по eventId
+      security: [{ sessionCookie: [] }]
+      responses:
+        '201': { description: Событие обработано }
+        '200': { description: Дубликат eventId проигнорирован }
+  /api/media:
+    post:
+      summary: Загрузка файла (аватар до 5 МБ, вложение чата до 20 МБ)
+      security: [{ sessionCookie: [] }]
+      responses:
+        '201': { description: Файл сохранён }
+  /api/media/{id}:
+    get:
+      summary: Получение файла с проверкой прав доступа
+      responses:
+        '200': { description: Файл }
+        '403': { description: Нет доступа }

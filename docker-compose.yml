@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: storage-spaces-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-storage_spaces}
+      POSTGRES_USER: ${POSTGRES_USER:-storage}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-storage_dev_pass}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - storage_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-storage} -d ${POSTGRES_DB:-storage_spaces}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  storage_pgdata:

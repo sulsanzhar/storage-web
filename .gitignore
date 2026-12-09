@@ -26,3 +26,6 @@ dist-ssr
 .env
 .env.*
 !.env.example
+uploads/
+.next/
+next-env.d.ts
