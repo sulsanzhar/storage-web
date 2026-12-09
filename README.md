@@ -4,11 +4,19 @@
 
 ## Запуск
 
+### Фронтенд + Бэкенд (PostgreSQL + Express + WebSocket)
+
 ```bash
 npm install
-npm run dev      # http://localhost:5173
-npm run build    # продакшн-сборка в dist/
+npm run db:up       # поднять PostgreSQL 16 в Docker (OrbStack / Docker Desktop)
+npm run db:seed     # применить SQL-миграции и создать тестовые аккаунты
+npm run test:api    # прогнать интеграционные тесты API
+npm run dev:all     # http://localhost:5173 (Vite) + http://localhost:3001 (API + WS)
 ```
+
+- Полная техническая документация по API, WebSocket, переменным `.env`, тестовым аккаунтам и интеграции модулей: [`docs/BACKEND_RAMZAT_API.md`](./docs/BACKEND_RAMZAT_API.md)
+- OpenAPI-контракт: [`docs/openapi-ramzat.yaml`](./docs/openapi-ramzat.yaml) (также `GET /api/openapi.yaml`)
+- Только фронтенд: `npm run dev` / продакшн-сборка: `npm run build`
 
 ## Структура
 
