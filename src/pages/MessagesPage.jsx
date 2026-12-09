@@ -1,0 +1,335 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import {
+  Archive, ArrowLeft, ArrowRight, Calendar, Camera, Check, CheckCheck, CreditCard, Flag, Building2, MapPin, MessageSquare,
+  MoreHorizontal, Paperclip, Pencil, Phone, Search, Send, ShieldCheck, Trash2, ArchiveRestore,
+} from 'lucide-react'
+import Avatar from '../components/Avatar'
+import { CornerOrnament } from '../components/Ornament'
+import { useToast } from '../components/Toast'
+import useClickOutside from '../components/useClickOutside'
+import { formatPrice } from '../app/spaceFit'
+import { useStore } from '../app/store'
+import { autoReply, nowTime } from './chatData'
+import { details, getListing, tomorrowIso } from './rentalData'
+
+const MONTHS_GEN = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря']
+
+function questionChips() {
+  const [, m, d] = tomorrowIso().split('-').map(Number)
+  return [`Свободно с ${d} ${MONTHS_GEN[m - 1]}?`, 'Можно посмотреть вживую?', 'Какие условия въезда?', 'Поместятся 8 коробок и велосипед?']
+}
+
+function preview(chat) {
+  const last = [...chat.messages].reverse().find((m) => m.from !== 'system')
+  if (!last) return 'Новый диалог'
+  const text = last.text || 'Фото'
+  return last.from === 'me' ? `Вы: ${text}` : text
+}
+
+function ChatList({ chats, activeId, onOpen, onCompose }) {
+  const [q, setQ] = useState('')
+  const [tab, setTab] = useState('all')
+  const unreadTotal = chats.filter((c) => !c.archived).reduce((n, c) => n + c.unread, 0)
+  const unreadChats = chats.filter((c) => !c.archived && c.unread > 0).length
+
+  const list = chats.filter((c) => {
+    if (tab === 'archive' ? !c.archived : c.archived) return false
+    if (tab === 'unread' && !c.unread) return false
+    if (!q.trim()) return true
+    const hay = `${c.name} ${c.title || ''} ${c.subtitle || ''} ${c.messages.map((m) => m.text || '').join(' ')}`.toLowerCase()
+    return hay.includes(q.trim().toLowerCase())
+  })
+
+  return (
+    <aside className="chats">
+      <div className="chats__head">
+        <h1>Сообщения {unreadTotal > 0 && <span className="pmenu__badge">{unreadTotal}</span>}</h1>
+        <button className="icon-btn" aria-label="Новое сообщение" onClick={onCompose}><Pencil size={17} /></button>
+      </div>
+      <label className="chats__search">
+        <Search size={18} />
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Поиск по сообщениям и людям" />
+      </label>
+      <div className="chats__tabs" role="tablist">
+        <button role="tab" aria-selected={tab === 'all'} className={tab === 'all' ? 'is-active' : ''} onClick={() => setTab('all')}>Все</button>
+        <button role="tab" aria-selected={tab === 'unread'} className={tab === 'unread' ? 'is-active' : ''} onClick={() => setTab('unread')}>Непрочитанные <span>{unreadChats}</span></button>
+        <button role="tab" aria-selected={tab === 'archive'} className={tab === 'archive' ? 'is-active' : ''} onClick={() => setTab('archive')}>Архив</button>
+      </div>
+      <ul className="chats__list">
+        {list.length === 0 && <li className="chats__empty">{q ? 'Ничего не найдено' : tab === 'archive' ? 'В архиве пусто' : 'Нет непрочитанных'}</li>}
+        {list.map((c) => (
+          <li key={c.id}>
+            <button className={`citem ${c.id === activeId ? 'is-active' : ''} ${c.unread ? 'is-unread' : ''}`} onClick={() => onOpen(c.id)}>
+              <span className="citem__avatar">
+                <Avatar name={c.name} tone={c.tone} />
+                {c.online && <i className="online-dot" />}
+              </span>
+              <span className="citem__body">
+                <span className="citem__top"><b>{c.name}</b><time>{c.time}</time></span>
+                <span className="citem__listing">{c.title || c.subtitle}</span>
+                <span className="citem__bottom">
+                  <span className="citem__text">{preview(c)}</span>
+                  {c.unread > 0 && <span className="citem__badge">{c.unread}</span>}
+                </span>
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </aside>
+  )
+}
+
+function MessageBubble({ m, onImgLoad }) {
+  if (m.from === 'system') {
+    const Icon = m.kind === 'ok' ? Check : m.kind === 'pay' ? CreditCard : m.kind === 'info' ? Building2 : Calendar
+    return <div className={`sysmsg sysmsg--${m.kind}`}><Icon size={15} /> {m.text}</div>
+  }
+  const mine = m.from === 'me'
+  return (
+    <div className={`bubble ${mine ? 'bubble--me' : 'bubble--them'} ${m.img ? 'bubble--img' : ''}`}>
+      {m.img && <img src={m.img} alt={mine ? 'Ваше фото' : 'Фото от собеседника'} onLoad={onImgLoad} />}
+      {m.text && <p>{m.text}</p>}
+      <span className="bubble__meta">
+        {m.time}
+        {mine && (m.status === 'read' ? <CheckCheck size={14} /> : <Check size={14} />)}
+      </span>
+    </div>
+  )
+}
+
+function ChatMenu({ chat, onArchive, onDelete, onReport }) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef(null)
+  useClickOutside(ref, open, () => setOpen(false))
+  const go = (fn) => () => { setOpen(false); fn() }
+  return (
+    <div className="more" ref={ref}>
+      <button className="icon-btn" aria-label="Ещё действия" aria-expanded={open} onClick={() => setOpen(!open)}><MoreHorizontal size={18} /></button>
+      {open && (
+        <div className="pop pop--more" role="menu">
+          <button role="menuitem" onClick={go(onArchive)}>{chat.archived ? <><ArchiveRestore size={16} /> Вернуть из архива</> : <><Archive size={16} /> В архив</>}</button>
+          {!chat.support && <button role="menuitem" onClick={go(onReport)}><Flag size={16} /> Пожаловаться</button>}
+          <button role="menuitem" className="pop__danger" onClick={go(onDelete)}><Trash2 size={16} /> Удалить диалог</button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function ChatWindow({ chat, onBack }) {
+  const { setChats } = useStore()
+  const toast = useToast()
+  const navigate = useNavigate()
+  const [draft, setDraft] = useState(chat.draft || '')
+  const [typing, setTyping] = useState(false)
+  const scrollRef = useRef(null)
+  const fileRef = useRef(null)
+  const timers = useRef([])
+  const listing = chat.listingId ? details(getListing(chat.listingId)) : null
+  const isNew = chat.isNew && !chat.messages.some((m) => m.from !== 'system')
+
+  useEffect(() => () => timers.current.forEach(clearTimeout), [])
+  const toBottom = (smooth = true) => scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: smooth ? 'smooth' : 'auto' })
+  const firstRender = useRef(true)
+  useEffect(() => {
+    toBottom(!firstRender.current)
+    firstRender.current = false
+  }, [chat.messages.length, typing])
+
+  const patch = (fn) => setChats((all) => all.map((c) => (c.id === chat.id ? fn(c) : c)))
+
+  const send = (payload) => {
+    const text = (payload?.text ?? draft).trim()
+    if (!text && !payload?.img) return
+    const msg = { id: Date.now(), from: 'me', text, img: payload?.img, time: nowTime(), status: 'sent' }
+    patch((c) => ({ ...c, messages: [...c.messages, msg], time: 'сейчас', draft: '' }))
+    if (!payload?.img) setDraft('')
+
+    timers.current.push(setTimeout(() => {
+      patch((c) => ({ ...c, messages: c.messages.map((m) => (m.from === 'me' ? { ...m, status: 'read' } : m)) }))
+      setTyping(true)
+    }, 900))
+    timers.current.push(setTimeout(() => {
+      setTyping(false)
+      patch((c) => ({ ...c, time: nowTime(), messages: [...c.messages, { id: Date.now() + 1, from: 'them', text: autoReply(text || 'фото', c), time: nowTime() }] }))
+    }, 2600))
+  }
+
+  const onKey = (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault()
+      send()
+    }
+  }
+
+  const attach = (files) => {
+    const file = files[0]
+    if (!file) return
+    if (file.size > 20 * 1024 * 1024) return toast('Файл больше 20 МБ')
+    if (file.type.startsWith('image/')) send({ img: URL.createObjectURL(file), text: '' })
+    else send({ text: `📎 ${file.name}` })
+  }
+
+  const status = chat.online ? `${chat.role} · в сети` : `${chat.role} · ${chat.seen || 'не в сети'}`
+
+  return (
+    <section className="chat">
+      <header className="chat__head">
+        <button className="icon-btn chat__back" onClick={onBack} aria-label="К списку диалогов"><ArrowLeft size={18} /></button>
+        <span className="citem__avatar">
+          <Avatar name={chat.name} tone={chat.tone} />
+          {chat.online && <i className="online-dot" />}
+        </span>
+        <div className="chat__who">
+          <b>{chat.name}</b>
+          <small className={chat.online ? 'is-online' : ''}>{chat.online && <i />} {status}</small>
+        </div>
+        {chat.phone && <span className="chat__phone"><Phone size={16} /> {chat.phone}</span>}
+        {chat.tel && <a className="btn btn--outline btn--sm chat__call" href={`tel:${chat.tel}`}><Phone size={16} /> <span>Позвонить</span></a>}
+        <ChatMenu
+          chat={chat}
+          onArchive={() => { patch((c) => ({ ...c, archived: !c.archived })); toast(chat.archived ? 'Диалог возвращён из архива' : 'Диалог перенесён в архив') }}
+          onReport={() => toast('Жалоба отправлена модераторам')}
+          onDelete={() => { setChats((all) => all.filter((c) => c.id !== chat.id)); onBack(); toast('Диалог удалён') }}
+        />
+      </header>
+
+      {chat.title && (
+        <div className="chat__listing">
+          <img src={chat.img} alt="" />
+          <div className="chat__listing-info">
+            <p><b>{chat.title}</b> <span><MapPin size={14} /> {chat.address}</span></p>
+            <p><strong>{chat.price}</strong> <span>{chat.booking ? chat.booking.period : 'мин. срок 1 месяц'}</span></p>
+          </div>
+          {chat.booking ? (
+            <span className={`chat__state ${chat.booking.done ? 'is-muted' : ''}`}><Check size={14} /> {chat.booking.label}</span>
+          ) : (
+            <span className="chat__state is-muted"><MessageSquare size={14} /> Без брони · обсуждение</span>
+          )}
+          {listing && (chat.booking ? (
+            <Link to={`/listing/${listing.id}`} className="btn btn--outline btn--sm"><ArrowRight size={16} /> Открыть объявление</Link>
+          ) : (
+            <button className="btn btn--primary btn--sm" onClick={() => navigate(`/listing/${listing.id}`)}><Calendar size={16} /> Забронировать</button>
+          ))}
+        </div>
+      )}
+
+      {!chat.support && (
+        <div className="safe-deal">
+          <ShieldCheck size={20} />
+          <div>
+            <b>Безопасная сделка</b>
+            <p>В целях вашей безопасности не переводите оплату вне платформы. Платформа гарантирует возврат средств только при бронировании через сервис.</p>
+          </div>
+        </div>
+      )}
+
+      <div className="chat__scroll" ref={scrollRef}>
+        {chat.messages.map((m) => <MessageBubble key={m.id} m={m} onImgLoad={() => toBottom(false)} />)}
+        {isNew && (
+          <div className="chat__start">
+            <span className="chat__start-icon"><MessageSquare size={24} /></span>
+            <h2>Задайте вопрос {chat.role === 'Владелец' ? 'владельцу' : 'собеседнику'}</h2>
+            <p>Обычно {chat.name.split(' ')[0]} отвечает в течение {listing?.owner.response.replace('~', '') || '15 мин'}{listing?.owner.response.endsWith('мин') ? 'ут' : ''}</p>
+            <div className="chat__chips">
+              {questionChips().map((q) => <button key={q} onClick={() => setDraft(`Здравствуйте! ${q}`)}>{q}</button>)}
+            </div>
+          </div>
+        )}
+        {typing && <div className="typing" aria-label="Собеседник печатает"><i /><i /><i /></div>}
+      </div>
+
+      <footer className="chat__compose">
+        <div className="chat__row">
+          <button className="icon-btn icon-btn--lg" aria-label="Прикрепить файл" onClick={() => { fileRef.current.accept = '*/*'; fileRef.current.click() }}><Paperclip size={19} /></button>
+          <button className="icon-btn icon-btn--lg" aria-label="Отправить фото" onClick={() => { fileRef.current.accept = 'image/*'; fileRef.current.click() }}><Camera size={19} /></button>
+          <textarea
+            rows={1}
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={onKey}
+            placeholder="Напишите сообщение…"
+            aria-label="Сообщение"
+          />
+          <button className="send-btn" aria-label="Отправить" disabled={!draft.trim()} onClick={() => send()}><Send size={19} /></button>
+          <input ref={fileRef} type="file" hidden onChange={(e) => { attach(e.target.files); e.target.value = '' }} />
+        </div>
+        <small>Enter — отправить · Shift + Enter — новая строка · фото и документы до 20 МБ</small>
+      </footer>
+    </section>
+  )
+}
+
+export default function MessagesPage() {
+  const { chats, setChats } = useStore()
+  const navigate = useNavigate()
+  const toast = useToast()
+  const [params, setParams] = useSearchParams()
+  const activeId = params.get('chat')
+
+  const listingParam = params.get('listing')
+  const booked = params.get('booked') === '1'
+  const handled = useRef(null)
+  useEffect(() => {
+    if (!listingParam) {
+      handled.current = null
+      return
+    }
+    const key = `${listingParam}:${booked}`
+    if (handled.current === key) return
+    handled.current = key
+    const id = Number(listingParam)
+    const existing = chats.find((c) => c.listingId === id && (booked ? !!c.booking : !c.booking))
+    if (existing) {
+      setParams({ chat: existing.id }, { replace: true })
+      return
+    }
+    const l = getListing(id)
+    if (!l) return
+    const d = details(l)
+    const chat = {
+      id: `n${Date.now()}`, name: d.owner.short, role: 'Владелец', online: true, phone: '+7 701 ••• 56 78', tel: '+77010005678',
+      listingId: id, title: d.title, address: d.address, price: `${formatPrice(d.price)} ₸ / мес`, img: d.img,
+      booking: null, unread: 0, time: 'сейчас', tone: 'blue', isNew: true,
+      messages: [{ id: 1, from: 'system', kind: 'info', text: `Вы начали диалог по объявлению «${d.title}»` }],
+    }
+    setChats((all) => [chat, ...all])
+    setParams({ chat: chat.id }, { replace: true })
+  }, [listingParam, booked, chats, setChats, setParams])
+
+  const active = useMemo(() => chats.find((c) => c.id === activeId), [chats, activeId])
+
+  useEffect(() => {
+    if (active?.unread) setChats((all) => all.map((c) => (c.id === active.id ? { ...c, unread: 0 } : c)))
+  }, [active, setChats])
+
+  const open = (id) => setParams({ chat: id })
+
+  return (
+    <div className="page page--chat pattern-bg">
+      <CornerOrnament className="page-corner page-corner--left" />
+      <CornerOrnament className="page-corner page-corner--right" />
+      <div className="container page__inner">
+        <div className={`messenger ${active ? 'has-active' : ''}`}>
+          <ChatList
+            chats={chats}
+            activeId={activeId}
+            onOpen={open}
+            onCompose={() => { toast('Новый диалог начинается со страницы объявления — нажмите «Написать владельцу»'); navigate('/search') }}
+          />
+          {active ? (
+            <ChatWindow key={active.id} chat={active} onBack={() => setParams({})} />
+          ) : (
+            <section className="chat chat--empty">
+              <span className="pempty__icon"><span><MessageSquare size={28} /></span></span>
+              <h2>Выберите диалог из списка слева</h2>
+              <p>Здесь появится переписка с владельцем или арендатором: габариты вещей, время заезда, пропуск и ключи.</p>
+            </section>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}

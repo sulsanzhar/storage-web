@@ -1,57 +1,73 @@
-# Storage Spaces
+# Storage Spaces — лендинг
 
-A peer-to-peer platform for renting storage space: people with unused space (garage, basement, room) rent it to people who need a place to keep their things.
+Лендинг P2P-платформы аренды мест хранения, сверстанный на React (Vite) по макету.
 
-Diploma project, IITU. This repository is the web frontend; the API lives in a separate NestJS repository.
-
-Planned: search and filters, booking and online payment, owner listings, and an AI assistant that estimates the storage size you need.
-
-## Tech stack
-
-- Next.js 16 (App Router), React 19, TypeScript
-- SCSS Modules
-- `next-intl` with `en` (default), `kk` and `ru`
-- ESLint, Prettier, Husky + lint-staged
-
-## Getting started
-
-Requires Node.js 22.18 or newer (see `.nvmrc`).
+## Запуск
 
 ```bash
 npm install
-cp .env.example .env.local
-npm run dev
+npm run dev      # http://localhost:5173
+npm run build    # продакшн-сборка в dist/
 ```
 
-Open <http://localhost:3000>. You are redirected to a locale prefix (`/en`, `/kk` or `/ru`). Set `API_URL` in `.env.local` to the running backend.
+## Структура
 
-## Scripts
+- `src/App.jsx` — порядок секций и общее состояние (язык, категория, избранное)
+- `src/sections/` — секции страницы: Hero, Features, AiFit, Places, Owners, MapSection, Bottom (FAQ, CTA, подвал)
+- `src/components/` — шапка, логотип, выпадающий список, иконки, казахский орнамент
+- `src/data.js` — все тексты, карточки, вопросы FAQ и точки на карте
+- `src/index.css` — дизайн-токены и стили, адаптив на 1200 / 1080 / 760 px
+- `src/app/` — личный кабинет после входа: шапка с уведомлениями и профилем, тёмный первый экран, «Мои аренды», AI Space Fit Agent и результат подбора, окно регистрации и входа
+- `src/app/spaceFit.js` — расчёт объёма и площади по описанию вещей
+- `src/app.css` — стили личного кабинета и модальных окон
+- `src/search/` — страница «Найти хранилище» (`/search`): объявления (`listings.js`), логика фильтров и параметров адреса (`filters.js`), карточки, карта, расширенные фильтры
+- `src/search.css` — стили страницы поиска
+- `src/pages/` — объявление (`/listing/:id`), оформление аренды (`/checkout/:id`), «Оплата прошла» (`/checkout/:id/success`), профиль (`/profile?tab=rentals|listings|favorites`); данные и расчёты — в `rentalData.js`
+- `src/app/store.jsx` — общее состояние кабинета: избранное и аренды
+- `src/pages.css` — стили этих страниц
+- `src/pages/MessagesPage.jsx` — сообщения (`/messages`), данные переписки — `chatData.js`
+- `src/pages/SettingsPage.jsx` — настройки (`/settings?tab=personal|security|notifications|payouts`)
+- `src/pages/ReviewModal.jsx`, `ConfirmModal.jsx`, `ProfileShell.jsx` — окно отзыва, подтверждение удаления, общий каркас профиля
+- `src/account.css` — стили сообщений, настроек и окон
 
-| Command                | Description                       |
-| ---------------------- | --------------------------------- |
-| `npm run dev`          | Start the dev server              |
-| `npm run build`        | Production build                  |
-| `npm run start`        | Run the production build          |
-| `npm run lint`         | ESLint                            |
-| `npm run typecheck`    | TypeScript check without emitting |
-| `npm run format`       | Format the repo with Prettier     |
-| `npm run format:check` | Check formatting without changes  |
+- `src/create/` — «Сдать в аренду» (`/create`): мастер из 4 шагов с автосохранением черновика, редактирование (`/create?edit=ID`), продолжение черновика (`/create?draft=ID`), экран «Отправлено на модерацию» (`/create/done`); стили — `src/create.css`
+- `src/pages/LoginPage.jsx` — вход по SMS-коду (`/login`), `LogoutModal.jsx` — подтверждение выхода
+- `src/pages/NotificationsPage.jsx` — уведомления (`/notifications`), общие данные с колокольчиком — `notificationsData.js`
 
-A pre-commit hook runs ESLint and Prettier on staged files (`lint-staged.config.ts`).
+Данные кабинета (черновики, переписка, аренды) хранятся в памяти вкладки: они переживают выход и повторный вход, но сбрасываются при перезагрузке страницы.
 
-## Project structure
+Новый аккаунт (кнопка «Регистрация») начинается с пустого профиля; «Войти» открывает демо-аккаунт с арендами, объявлениями и перепиской.
+- `src/assets/` — фотографии, вырезанные из макета
 
-```
-messages/          Translations (en, kk, ru)
-src/
-  app/[locale]/    Localized routes: (public), (auth), (dashboard), error and not-found pages
-  components/      Shared UI and layout components
-  features/        Domain modules (placeholders for now)
-  i18n/            Routing, request config, locale-aware navigation
-  lib/api/         Server-only client for the backend API
-  styles/          SCSS variables, mixins, global styles
-  types/           Ambient types
-  proxy.ts         Locale routing (Next.js 16 name for middleware)
-```
+## Как посмотреть личный кабинет
 
-Project rules are in [`AGENTS.md`](AGENTS.md).
+Нажмите «Регистрация» или «Войти» в шапке. Данные проверяются только в браузере и хранятся в `localStorage`, поэтому после перезагрузки вход сохраняется. Выйти можно из меню профиля.
+
+## AI-ассистент (подбор мест по запросу)
+
+Кнопка «AI ассистент» в кабинете: одним сообщением на русском или казахском описываете вещи и пожелания («диван и 10 коробок, до 30 000 ₸, рядом с Абая, нужна охрана»). ИИ (Gemini, Groq, Cerebras, Mistral или OpenRouter) разбирает запрос, площадь и подбор ближайших мест считаются в коде по объявлениям, результат показывается карточками и на карте.
+
+1. Получите бесплатный ключ хотя бы у одного провайдера: Google AI Studio (Gemini), Groq, Cerebras, Mistral или OpenRouter — ссылки в `.env.example`.
+2. Впишите ключи в `.env.local` (образец — `.env.example`). Если задано несколько, ассистент опрашивает их по очереди: Gemini → Groq → Cerebras → Mistral → OpenRouter, так что перегрузка одного сервиса не ломает подбор.
+3. Перезапустите `npm run dev`.
+
+- Ключ используется только в `server/assistant.js` — это middleware dev-сервера Vite (`/api/assistant`), в браузер он не попадает. Работает только в режиме `npm run dev`: для выкладки в интернет прокси нужно перенести на сервер или serverless-функцию.
+- Откуда искать: «Рядом со мной» (геопозиция браузера) → адрес из поля или из текста запроса (геокодер OpenStreetMap Nominatim, только Алматы) → центр выбранного района.
+- Без ключа или при ошибке API работает упрощённый разбор по словам, о чём ассистент предупреждает.
+- Координаты объявлений — `src/search/geo.js`; разбор и подбор — `src/app/assistant.js`.
+
+## 3D-просмотр хранилища
+
+- **«Найти хранилище»** (`/search`): на каждой карточке кнопка **«Смотреть 3D»**. Открывается 3D-модель помещения (размеры — из площади и типа). Режимы: «Обзор», «Изнутри» (вид от входа на уровне глаз), «Сверху». Вещи добавляются из каталога (20 предметов) или строкой «диван, 10 коробок, 4 шины» — «Умная расстановка» сама раскладывает их у стен и ставит коробки штабелем (не выше 2 м). Вещи можно перетаскивать мышью, поворачивать (R) и удалять (Del); справа видно, сколько занято пола и объёма. Если в поиске заполнено «Что храним», эти вещи сразу появляются в 3D.
+- На странице объявления (`/listing/:id`) кнопка «Смотреть 3D» есть на галерее и в блоке «3D-тур по помещению».
+- **«Сдать в аренду»** (`/create`, шаг 3 «Фото и 3D»): после загрузки минимум 3 фото — кнопка **«Сгенерировать 3D»**. Без 3D-модели перейти к публикации нельзя. Если потом поменять фото, площадь или высоту, модель нужно обновить.
+- Как строится модель из фото: (1) компьютерное зрение в браузере определяет цвета стен и пола (k-means), рифлёный металл и рольставни; (2) если задан `GEMINI_API_KEY`, vision-модель Gemini (`server/vision.js`, `/api/room3d`) распознаёт материалы, тип входа, стеллажи, окно и пропорции; (3) по площади и высоте из формы строится параметрическая 3D-сцена. Без ключа работает только шаг 1. Это не фотограмметрия: модель передаёт размеры, материалы и вход, а не точную геометрию.
+- Код: `src/three/` (three.js грузится отдельным чанком только при открытии 3D), `src/create/Model3D.jsx`, `src/ml/generateRoom.js`, `src/ml/photoAnalysis.js`; стили — `src/three.css`.
+
+## ML на сайте (`src/ml/`)
+
+Модели обучаются прямо в браузере на объявлениях каталога, без внешних библиотек и серверов.
+
+- `priceModel.js` — гребневая регрессия цены (тип, площадь, удобства, удалённость). Ошибку проверяем 5-кратной кросс-валидацией. Используется в бейджах «Выгодно −N% / Выше рынка» на карточках, в ML-оценке цены на странице объявления и в подсказке «Рекомендуемая цена» с кнопкой «Применить» на шаге 1 «Сдать в аренду».
+- `recommend.js` — рекомендации по косинусному сходству векторов объявлений: блок «Похожие места» на странице объявления и переключатель «Для вас» в поиске (сортировка по профилю из избранного).
+- `photoAnalysis.js` — проверка качества фото при загрузке (темно, пересвет, размыто — дисперсия лапласиана, низкое разрешение) с бейджем на каждом фото.
