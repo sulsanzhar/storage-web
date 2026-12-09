@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { ArrowLeft, Check, Loader2, Phone, Send } from 'lucide-react'
+import { AlertCircle, ArrowLeft, Check, KeyRound, Loader2, Lock, Phone, Send } from 'lucide-react'
 import Icon from '../components/Icon'
+import { api } from '../api/client'
 
 function formatPhone(raw) {
   let d = raw.replace(/\D/g, '')
@@ -29,13 +30,17 @@ function AppleMark() {
   )
 }
 
-export default function LoginPage({ lastPhone, onLogin }) {
+export default function LoginPage({ lastPhone, onLogin, onOpenRegister }) {
   const [params] = useSearchParams()
   const out = params.get('out')
+  const [method, setMethod] = useState('sms') // 'sms' | 'password'
   const [phone, setPhone] = useState(lastPhone ? formatPhone(lastPhone) : '+7')
+  const [password, setPassword] = useState('')
   const [stage, setStage] = useState('phone')
   const [code, setCode] = useState(['', '', '', ''])
-  const [sent, setSent] = useState('')
+  const [demoCode, setDemoCode] = useState('')
+  const [providerMode, setProviderMode] = useState('sandbox')
+  const [simulateProviderError, setSimulateProviderError] = useState(false)
   const [timer, setTimer] = useState(0)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(null)
@@ -49,15 +54,45 @@ export default function LoginPage({ lastPhone, onLogin }) {
 
   const digits = phone.replace(/\D/g, '')
 
-  const requestCode = (e) => {
+  const requestCode = async (e) => {
     e?.preventDefault()
     if (digits.length !== 11) return setError('Введите номер полностью')
     setError('')
-    setSent(String(1000 + Math.floor(Math.random() * 9000)))
-    setCode(['', '', '', ''])
-    setStage('code')
-    setTimer(60)
-    setTimeout(() => boxes.current[0]?.focus(), 50)
+    setBusy('request')
+    try {
+      const res = await api.requestSms({
+        phone,
+        purpose: 'login',
+        simulateError: simulateProviderError,
+      })
+      setDemoCode(res.demoCode || '')
+      setProviderMode(res.providerMode || 'sandbox')
+      setCode(['', '', '', ''])
+      setStage('code')
+      setTimer(res.retryAfterSec || 30)
+      setTimeout(() => boxes.current[0]?.focus(), 50)
+    } catch (err) {
+      setError(err.message || 'Не удалось отправить SMS-код')
+      if (err.details?.retryAfterSec) setTimer(err.details.retryAfterSec)
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const loginPassword = async (e) => {
+    e.preventDefault()
+    if (digits.length !== 11) return setError('Введите номер полностью')
+    if (password.length < 6) return setError('Введите пароль (минимум 6 символов)')
+    setError('')
+    setBusy('password')
+    try {
+      const res = await api.login({ phone, password })
+      onLogin(res.user)
+    } catch (err) {
+      setError(err.message || 'Неверный номер или пароль')
+    } finally {
+      setBusy(null)
+    }
   }
 
   const typeDigit = (i, v) => {
@@ -75,18 +110,33 @@ export default function LoginPage({ lastPhone, onLogin }) {
     if (d && i < 3) boxes.current[i + 1]?.focus()
   }
 
-  const verify = (e) => {
+  const verify = async (e) => {
     e.preventDefault()
     const entered = code.join('')
     if (entered.length < 4) return setError('Введите 4 цифры из SMS')
-    if (entered !== sent) return setError('Неверный код. Проверьте SMS и попробуйте ещё раз')
+    setError('')
     setBusy('sms')
-    setTimeout(() => onLogin({ phone }), 500)
+    try {
+      const res = await api.verifySms({ phone, code: entered })
+      onLogin(res.user)
+    } catch (err) {
+      setError(err.message || 'Неверный код')
+    } finally {
+      setBusy(null)
+    }
   }
 
-  const social = (via) => {
+  const social = async (via) => {
+    setError('')
     setBusy(via)
-    setTimeout(() => onLogin({ phone: lastPhone || '+7 701 234 56 78' }), 700)
+    try {
+      const res = await api.socialLogin(via, { simulateError: simulateProviderError })
+      onLogin(res.user)
+    } catch (err) {
+      setError(err.message || 'Ошибка входа через внешний провайдер')
+    } finally {
+      setBusy(null)
+    }
   }
 
   return (
@@ -104,24 +154,85 @@ export default function LoginPage({ lastPhone, onLogin }) {
         <div className="login__card">
           {out && stage === 'phone' && (
             <div className="login__notice" role="status">
-              <Check size={18} />
+              {out === 'revoked' ? <AlertCircle size={18} /> : <Check size={18} />}
               <div>
-                <b>Вы вышли из аккаунта{out === 'all' ? ' на всех устройствах' : ''}</b>
-                <p>Черновики и переписка сохранены. Войдите снова, чтобы продолжить.</p>
+                <b>
+                  {out === 'revoked'
+                    ? 'Текущая сессия была завершена'
+                    : `Вы вышли из аккаунта${out === 'all' ? ' на всех устройствах' : ''}`}
+                </b>
+                <p>Черновики и переписка сохранены на сервере. Войдите снова, чтобы продолжить.</p>
               </div>
             </div>
           )}
 
-          {stage === 'phone' ? (
+          {stage === 'phone' && (
+            <div className="auth__tabs" role="tablist" style={{ marginBottom: 16 }}>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={method === 'sms'}
+                className={method === 'sms' ? 'is-active' : ''}
+                onClick={() => { setMethod('sms'); setError('') }}
+              >
+                По SMS-коду
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={method === 'password'}
+                className={method === 'password' ? 'is-active' : ''}
+                onClick={() => { setMethod('password'); setError('') }}
+              >
+                По паролю
+              </button>
+            </div>
+          )}
+
+          {stage === 'phone' && method === 'sms' ? (
             <form onSubmit={requestCode} noValidate>
               <h2>Вход в Storage Spaces</h2>
-              <p className="login__sub">По номеру телефона — пришлём код в SMS</p>
+              <p className="login__sub">По номеру телефона — пришлём код в SMS (режим: {providerMode})</p>
               <label className="ffield">
                 <span className="ffield__label">Номер телефона</span>
-                <span className={`input ${error ? 'is-error' : ''}`}><Phone size={18} /><input value={phone} onChange={(e) => { setPhone(formatPhone(e.target.value)); setError('') }} inputMode="tel" autoComplete="tel" autoFocus /></span>
+                <span className={`input ${error ? 'is-error' : ''}`}>
+                  <Phone size={18} />
+                  <input
+                    value={phone}
+                    onChange={(e) => { setPhone(formatPhone(e.target.value)); setError('') }}
+                    inputMode="tel"
+                    autoComplete="tel"
+                    autoFocus
+                  />
+                </span>
                 {error && <small className="ffield__error">{error}</small>}
               </label>
-              <button type="submit" className="btn btn--primary btn--block">Получить код по SMS</button>
+              <button type="submit" className="btn btn--primary btn--block" disabled={busy === 'request'}>
+                {busy === 'request' ? <><Loader2 size={18} className="spin" /> Отправляем…</> : 'Получить код по SMS'}
+              </button>
+            </form>
+          ) : stage === 'phone' && method === 'password' ? (
+            <form onSubmit={loginPassword} noValidate>
+              <h2>Вход по паролю</h2>
+              <p className="login__sub">Тестовые аккаунты: +7 701 234 56 78 (арендатор) или +7 701 555 56 78 (владелец), пароль password123</p>
+              <label className="ffield">
+                <span className="ffield__label">Номер телефона</span>
+                <span className={`input ${error ? 'is-error' : ''}`}>
+                  <Phone size={18} />
+                  <input value={phone} onChange={(e) => { setPhone(formatPhone(e.target.value)); setError('') }} inputMode="tel" autoComplete="tel" />
+                </span>
+              </label>
+              <label className="ffield">
+                <span className="ffield__label">Пароль</span>
+                <span className={`input ${error ? 'is-error' : ''}`}>
+                  <Lock size={18} />
+                  <input type="password" value={password} onChange={(e) => { setPassword(e.target.value); setError('') }} autoComplete="current-password" />
+                </span>
+                {error && <small className="ffield__error">{error}</small>}
+              </label>
+              <button type="submit" className="btn btn--primary btn--block" disabled={busy === 'password'}>
+                {busy === 'password' ? <><Loader2 size={18} className="spin" /> Входим…</> : 'Войти'}
+              </button>
             </form>
           ) : (
             <form onSubmit={verify} noValidate>
@@ -143,12 +254,14 @@ export default function LoginPage({ lastPhone, onLogin }) {
                   />
                 ))}
               </div>
-              <p className="otp__demo">Демо-режим: SMS не отправляется, ваш код — <b>{sent}</b></p>
+              {demoCode && (
+                <p className="otp__demo">Тестовый режим ({providerMode}): ваш SMS-код — <b>{demoCode}</b></p>
+              )}
               {error && <small className="ffield__error">{error}</small>}
               <button type="submit" className="btn btn--primary btn--block" disabled={busy === 'sms'}>
                 {busy === 'sms' ? <><Loader2 size={18} className="spin" /> Входим…</> : 'Войти'}
               </button>
-              <button type="button" className="login__resend" disabled={timer > 0} onClick={requestCode}>
+              <button type="button" className="login__resend" disabled={timer > 0 || busy === 'request'} onClick={requestCode}>
                 {timer > 0 ? `Отправить код повторно через ${timer} с` : 'Отправить код повторно'}
               </button>
             </form>
@@ -156,11 +269,30 @@ export default function LoginPage({ lastPhone, onLogin }) {
 
           <div className="login__or"><span>или</span></div>
           <div className="login__social">
-            <button className="btn btn--outline btn--block" onClick={() => social('google')} disabled={!!busy}>{busy === 'google' ? <Loader2 size={18} className="spin" /> : <GoogleMark />} Продолжить с Google</button>
-            <button className="btn btn--block login__apple" onClick={() => social('apple')} disabled={!!busy}>{busy === 'apple' ? <Loader2 size={18} className="spin" /> : <AppleMark />} Продолжить с Apple</button>
-            <button className="btn btn--block login__tg" onClick={() => social('tg')} disabled={!!busy}>{busy === 'tg' ? <Loader2 size={18} className="spin" /> : <span className="login__tg-icon"><Send size={12} /></span>} Продолжить через Telegram</button>
+            <button className="btn btn--outline btn--block" onClick={() => social('google')} disabled={!!busy}>
+              {busy === 'google' ? <Loader2 size={18} className="spin" /> : <GoogleMark />} Продолжить с Google
+            </button>
+            <button className="btn btn--block login__apple" onClick={() => social('apple')} disabled={!!busy}>
+              {busy === 'apple' ? <Loader2 size={18} className="spin" /> : <AppleMark />} Продолжить с Apple
+            </button>
+            <button className="btn btn--block login__tg" onClick={() => social('telegram')} disabled={!!busy}>
+              {busy === 'telegram' ? <Loader2 size={18} className="spin" /> : <span className="login__tg-icon"><Send size={12} /></span>} Продолжить через Telegram
+            </button>
           </div>
-          <Link to="/" className="login__home"><ArrowLeft size={16} /> На главную</Link>
+
+          <label className="auth__check" style={{ marginTop: 12, fontSize: 12, opacity: 0.8 }}>
+            <input type="checkbox" checked={simulateProviderError} onChange={(e) => setSimulateProviderError(e.target.checked)} />
+            <span>Тест провайдеров (sandbox): симулировать ошибку SMS / соцвхода</span>
+          </label>
+
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 12 }}>
+            <Link to="/" className="login__home" style={{ marginTop: 0 }}><ArrowLeft size={16} /> На главную</Link>
+            {onOpenRegister && (
+              <button type="button" className="link-blue" onClick={onOpenRegister}>
+                <KeyRound size={14} style={{ verticalAlign: 'middle', marginRight: 4 }} /> Создать аккаунт
+              </button>
+            )}
+          </div>
         </div>
       </main>
     </div>

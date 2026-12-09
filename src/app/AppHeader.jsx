@@ -10,7 +10,7 @@ import { shortName } from './spaceFit'
 
 const LANGS = ['RU', 'KZ', 'EN']
 
-export default function AppHeader({ user, lang, onLang, notifications, setNotifications, onOpenAi, onLogout, onToast }) {
+export default function AppHeader({ user, lang, onLang, notifications, notifUnread, onReadNotif, onReadAllNotifs, onOpenAi, onLogout }) {
   const [menu, setMenu] = useState(null)
   const [scrolled, setScrolled] = useState(false)
   const notifRef = useRef(null)
@@ -36,7 +36,7 @@ export default function AppHeader({ user, lang, onLang, notifications, setNotifi
   const { pathname } = useLocation()
   const roleLabel = /^\/(profile|settings|notifications)/.test(pathname) ? `${user.role} · Владелец` : user.role
   const toggle = (name) => setMenu((m) => (m === name ? null : name))
-  const unread = notifications.filter((n) => n.unread).length
+  const unread = typeof notifUnread === 'number' ? notifUnread : notifications.filter((n) => n.unread).length
 
   return (
     <>
@@ -86,7 +86,15 @@ export default function AppHeader({ user, lang, onLang, notifications, setNotifi
                 <Bell size={19} />
                 {unread > 0 && <span className="bell__badge">{unread}</span>}
               </button>
-              {menu === 'notif' && <Notifications items={notifications} setItems={setNotifications} onClose={close} />}
+              {menu === 'notif' && (
+                <Notifications
+                  items={notifications}
+                  unreadCount={unread}
+                  onRead={onReadNotif}
+                  onReadAll={onReadAllNotifs}
+                  onClose={close}
+                />
+              )}
             </div>
 
             <div className="pop-wrap" ref={userRef}>

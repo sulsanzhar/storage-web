@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
-  Archive, ArrowLeft, ArrowRight, Calendar, Camera, Check, CheckCheck, CreditCard, Flag, Building2, MapPin, MessageSquare,
+  Archive, ArrowLeft, ArrowRight, Calendar, Camera, Check, CheckCheck, CreditCard, FileText, Flag, Building2, MapPin, MessageSquare,
   MoreHorizontal, Paperclip, Pencil, Phone, Search, Send, ShieldCheck, Trash2, ArchiveRestore,
 } from 'lucide-react'
 import Avatar from '../components/Avatar'
@@ -10,8 +10,8 @@ import { useToast } from '../components/Toast'
 import useClickOutside from '../components/useClickOutside'
 import { formatPrice } from '../app/spaceFit'
 import { useStore } from '../app/store'
-import { autoReply, nowTime } from './chatData'
 import { details, getListing, tomorrowIso } from './rentalData'
+import { api } from '../api/client'
 
 const MONTHS_GEN = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря']
 
@@ -21,23 +21,23 @@ function questionChips() {
 }
 
 function preview(chat) {
-  const last = [...chat.messages].reverse().find((m) => m.from !== 'system')
+  const last = [...(chat.messages || [])].reverse().find((m) => m.from !== 'system')
   if (!last) return 'Новый диалог'
-  const text = last.text || 'Фото'
+  const text = last.text || (last.img ? 'Фото' : last.attachment ? `📎 ${last.attachment.name}` : 'Сообщение')
   return last.from === 'me' ? `Вы: ${text}` : text
 }
 
 function ChatList({ chats, activeId, onOpen, onCompose }) {
   const [q, setQ] = useState('')
   const [tab, setTab] = useState('all')
-  const unreadTotal = chats.filter((c) => !c.archived).reduce((n, c) => n + c.unread, 0)
+  const unreadTotal = chats.filter((c) => !c.archived).reduce((n, c) => n + (c.unread || 0), 0)
   const unreadChats = chats.filter((c) => !c.archived && c.unread > 0).length
 
   const list = chats.filter((c) => {
     if (tab === 'archive' ? !c.archived : c.archived) return false
     if (tab === 'unread' && !c.unread) return false
     if (!q.trim()) return true
-    const hay = `${c.name} ${c.title || ''} ${c.subtitle || ''} ${c.messages.map((m) => m.text || '').join(' ')}`.toLowerCase()
+    const hay = `${c.name} ${c.fullName || ''} ${c.title || ''} ${c.subtitle || ''} ${(c.messages || []).map((m) => m.text || '').join(' ')}`.toLowerCase()
     return hay.includes(q.trim().toLowerCase())
   })
 
@@ -57,19 +57,19 @@ function ChatList({ chats, activeId, onOpen, onCompose }) {
         <button role="tab" aria-selected={tab === 'archive'} className={tab === 'archive' ? 'is-active' : ''} onClick={() => setTab('archive')}>Архив</button>
       </div>
       <ul className="chats__list">
-        {list.length === 0 && <li className="chats__empty">{q ? 'Ничего не найдено' : tab === 'archive' ? 'В архиве пусто' : 'Нет непрочитанных'}</li>}
+        {list.length === 0 && <li className="chats__empty">{q ? 'Ничего не найдено' : tab === 'archive' ? 'В архиве пусто' : 'Нет диалогов'}</li>}
         {list.map((c) => (
           <li key={c.id}>
             <button className={`citem ${c.id === activeId ? 'is-active' : ''} ${c.unread ? 'is-unread' : ''}`} onClick={() => onOpen(c.id)}>
               <span className="citem__avatar">
-                <Avatar name={c.name} tone={c.tone} />
+                <Avatar name={c.name} photo={c.photo} tone={c.tone} />
                 {c.online && <i className="online-dot" />}
               </span>
               <span className="citem__body">
                 <span className="citem__top"><b>{c.name}</b><time>{c.time}</time></span>
                 <span className="citem__listing">{c.title || c.subtitle}</span>
                 <span className="citem__bottom">
-                  <span className="citem__text">{preview(c)}</span>
+                  <span className="citem__text">{c.draft ? `Черновик: ${c.draft}` : preview(c)}</span>
                   {c.unread > 0 && <span className="citem__badge">{c.unread}</span>}
                 </span>
               </span>
@@ -87,9 +87,21 @@ function MessageBubble({ m, onImgLoad }) {
     return <div className={`sysmsg sysmsg--${m.kind}`}><Icon size={15} /> {m.text}</div>
   }
   const mine = m.from === 'me'
+  const fileAttachment = m.attachment && !m.attachment.isImage ? m.attachment : null
+
   return (
     <div className={`bubble ${mine ? 'bubble--me' : 'bubble--them'} ${m.img ? 'bubble--img' : ''}`}>
       {m.img && <img src={m.img} alt={mine ? 'Ваше фото' : 'Фото от собеседника'} onLoad={onImgLoad} />}
+      {fileAttachment && (
+        <a
+          href={fileAttachment.url}
+          target="_blank"
+          rel="noreferrer"
+          style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: 'inherit', textDecoration: 'underline', marginBottom: m.text ? 4 : 0 }}
+        >
+          <FileText size={15} /> {fileAttachment.name}
+        </a>
+      )}
       {m.text && <p>{m.text}</p>}
       <span className="bubble__meta">
         {m.time}
@@ -119,42 +131,79 @@ function ChatMenu({ chat, onArchive, onDelete, onReport }) {
 }
 
 function ChatWindow({ chat, onBack }) {
-  const { setChats } = useStore()
+  const { setChats, typingByChat, sendTyping } = useStore()
   const toast = useToast()
   const navigate = useNavigate()
   const [draft, setDraft] = useState(chat.draft || '')
-  const [typing, setTyping] = useState(false)
+  const [sending, setSending] = useState(false)
   const scrollRef = useRef(null)
   const fileRef = useRef(null)
-  const timers = useRef([])
-  const listing = chat.listingId ? details(getListing(chat.listingId)) : null
-  const isNew = chat.isNew && !chat.messages.some((m) => m.from !== 'system')
+  const draftTimerRef = useRef(null)
+  const typingTimerRef = useRef(null)
+  const listing = chat.listingId ? details(getListing(Number(chat.listingId))) : null
+  const isNew = !(chat.messages || []).some((m) => m.from !== 'system')
+  const peerTyping = Boolean(typingByChat?.[chat.id])
 
-  useEffect(() => () => timers.current.forEach(clearTimeout), [])
-  const toBottom = (smooth = true) => scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: smooth ? 'smooth' : 'auto' })
+  const toBottom = (smooth = true) =>
+    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: smooth ? 'smooth' : 'auto' })
   const firstRender = useRef(true)
   useEffect(() => {
     toBottom(!firstRender.current)
     firstRender.current = false
-  }, [chat.messages.length, typing])
+  }, [chat.messages.length, peerTyping])
+
+  useEffect(() => {
+    return () => {
+      clearTimeout(draftTimerRef.current)
+      clearTimeout(typingTimerRef.current)
+      sendTyping?.(chat.id, false)
+    }
+  }, [chat.id, sendTyping])
 
   const patch = (fn) => setChats((all) => all.map((c) => (c.id === chat.id ? fn(c) : c)))
 
-  const send = (payload) => {
-    const text = (payload?.text ?? draft).trim()
-    if (!text && !payload?.img) return
-    const msg = { id: Date.now(), from: 'me', text, img: payload?.img, time: nowTime(), status: 'sent' }
-    patch((c) => ({ ...c, messages: [...c.messages, msg], time: 'сейчас', draft: '' }))
-    if (!payload?.img) setDraft('')
+  const handleDraftChange = (val) => {
+    setDraft(val)
+    patch((c) => ({ ...c, draft: val }))
 
-    timers.current.push(setTimeout(() => {
-      patch((c) => ({ ...c, messages: c.messages.map((m) => (m.from === 'me' ? { ...m, status: 'read' } : m)) }))
-      setTyping(true)
-    }, 900))
-    timers.current.push(setTimeout(() => {
-      setTyping(false)
-      patch((c) => ({ ...c, time: nowTime(), messages: [...c.messages, { id: Date.now() + 1, from: 'them', text: autoReply(text || 'фото', c), time: nowTime() }] }))
-    }, 2600))
+    sendTyping?.(chat.id, val.trim().length > 0)
+    clearTimeout(typingTimerRef.current)
+    typingTimerRef.current = setTimeout(() => sendTyping?.(chat.id, false), 2200)
+
+    clearTimeout(draftTimerRef.current)
+    draftTimerRef.current = setTimeout(() => {
+      api.saveDraft(chat.id, val).catch(() => {})
+    }, 500)
+  }
+
+  const send = async (payload) => {
+    const text = (payload?.text ?? draft).trim()
+    const file = payload?.file || null
+    if (!text && !file) return
+    if (sending) return
+
+    setSending(true)
+    sendTyping?.(chat.id, false)
+    clearTimeout(draftTimerRef.current)
+
+    try {
+      const res = await api.sendMessage(chat.id, { text, file })
+      const saved = res.message
+      patch((c) => {
+        const exists = c.messages.some((m) => m.id === saved.id)
+        return {
+          ...c,
+          messages: exists ? c.messages : [...c.messages, saved],
+          time: saved.time || 'сейчас',
+          draft: file ? c.draft : '',
+        }
+      })
+      if (!file) setDraft('')
+    } catch (err) {
+      toast(err.message || 'Не удалось отправить сообщение')
+    } finally {
+      setSending(false)
+    }
   }
 
   const onKey = (e) => {
@@ -165,11 +214,41 @@ function ChatWindow({ chat, onBack }) {
   }
 
   const attach = (files) => {
-    const file = files[0]
+    const file = files?.[0]
     if (!file) return
     if (file.size > 20 * 1024 * 1024) return toast('Файл больше 20 МБ')
-    if (file.type.startsWith('image/')) send({ img: URL.createObjectURL(file), text: '' })
-    else send({ text: `📎 ${file.name}` })
+    send({ file, text: '' })
+  }
+
+  const toggleArchive = async () => {
+    const nextArchived = !chat.archived
+    try {
+      await api.archiveChat(chat.id, nextArchived)
+      patch((c) => ({ ...c, archived: nextArchived }))
+      toast(nextArchived ? 'Диалог перенесён в архив' : 'Диалог возвращён из архива')
+    } catch (err) {
+      toast(err.message || 'Не удалось обновить архив')
+    }
+  }
+
+  const reportDialog = async () => {
+    try {
+      await api.reportChat(chat.id, 'Жалоба на собеседника')
+      toast('Жалоба отправлена модераторам')
+    } catch (err) {
+      toast(err.message || 'Не удалось отправить жалобу')
+    }
+  }
+
+  const deleteDialog = async () => {
+    try {
+      await api.deleteChat(chat.id)
+      setChats((all) => all.filter((c) => c.id !== chat.id))
+      onBack()
+      toast('Диалог удалён для вас')
+    } catch (err) {
+      toast(err.message || 'Не удалось удалить диалог')
+    }
   }
 
   const status = chat.online ? `${chat.role} · в сети` : `${chat.role} · ${chat.seen || 'не в сети'}`
@@ -179,26 +258,21 @@ function ChatWindow({ chat, onBack }) {
       <header className="chat__head">
         <button className="icon-btn chat__back" onClick={onBack} aria-label="К списку диалогов"><ArrowLeft size={18} /></button>
         <span className="citem__avatar">
-          <Avatar name={chat.name} tone={chat.tone} />
+          <Avatar name={chat.name} photo={chat.photo} tone={chat.tone} />
           {chat.online && <i className="online-dot" />}
         </span>
         <div className="chat__who">
           <b>{chat.name}</b>
-          <small className={chat.online ? 'is-online' : ''}>{chat.online && <i />} {status}</small>
+          <small className={chat.online ? 'is-online' : ''}>{chat.online && <i />} {peerTyping ? 'печатает…' : status}</small>
         </div>
         {chat.phone && <span className="chat__phone"><Phone size={16} /> {chat.phone}</span>}
         {chat.tel && <a className="btn btn--outline btn--sm chat__call" href={`tel:${chat.tel}`}><Phone size={16} /> <span>Позвонить</span></a>}
-        <ChatMenu
-          chat={chat}
-          onArchive={() => { patch((c) => ({ ...c, archived: !c.archived })); toast(chat.archived ? 'Диалог возвращён из архива' : 'Диалог перенесён в архив') }}
-          onReport={() => toast('Жалоба отправлена модераторам')}
-          onDelete={() => { setChats((all) => all.filter((c) => c.id !== chat.id)); onBack(); toast('Диалог удалён') }}
-        />
+        <ChatMenu chat={chat} onArchive={toggleArchive} onReport={reportDialog} onDelete={deleteDialog} />
       </header>
 
       {chat.title && (
         <div className="chat__listing">
-          <img src={chat.img} alt="" />
+          {(chat.img || listing?.img) && <img src={chat.img || listing?.img} alt="" />}
           <div className="chat__listing-info">
             <p><b>{chat.title}</b> <span><MapPin size={14} /> {chat.address}</span></p>
             <p><strong>{chat.price}</strong> <span>{chat.booking ? chat.booking.period : 'мин. срок 1 месяц'}</span></p>
@@ -234,11 +308,11 @@ function ChatWindow({ chat, onBack }) {
             <h2>Задайте вопрос {chat.role === 'Владелец' ? 'владельцу' : 'собеседнику'}</h2>
             <p>Обычно {chat.name.split(' ')[0]} отвечает в течение {listing?.owner.response.replace('~', '') || '15 мин'}{listing?.owner.response.endsWith('мин') ? 'ут' : ''}</p>
             <div className="chat__chips">
-              {questionChips().map((q) => <button key={q} onClick={() => setDraft(`Здравствуйте! ${q}`)}>{q}</button>)}
+              {questionChips().map((q) => <button key={q} onClick={() => handleDraftChange(`Здравствуйте! ${q}`)}>{q}</button>)}
             </div>
           </div>
         )}
-        {typing && <div className="typing" aria-label="Собеседник печатает"><i /><i /><i /></div>}
+        {peerTyping && <div className="typing" aria-label="Собеседник печатает"><i /><i /><i /></div>}
       </div>
 
       <footer className="chat__compose">
@@ -248,12 +322,12 @@ function ChatWindow({ chat, onBack }) {
           <textarea
             rows={1}
             value={draft}
-            onChange={(e) => setDraft(e.target.value)}
+            onChange={(e) => handleDraftChange(e.target.value)}
             onKeyDown={onKey}
             placeholder="Напишите сообщение…"
             aria-label="Сообщение"
           />
-          <button className="send-btn" aria-label="Отправить" disabled={!draft.trim()} onClick={() => send()}><Send size={19} /></button>
+          <button className="send-btn" aria-label="Отправить" disabled={!draft.trim() || sending} onClick={() => send()}><Send size={19} /></button>
           <input ref={fileRef} type="file" hidden onChange={(e) => { attach(e.target.files); e.target.value = '' }} />
         </div>
         <small>Enter — отправить · Shift + Enter — новая строка · фото и документы до 20 МБ</small>
@@ -272,6 +346,7 @@ export default function MessagesPage() {
   const listingParam = params.get('listing')
   const booked = params.get('booked') === '1'
   const handled = useRef(null)
+
   useEffect(() => {
     if (!listingParam) {
       handled.current = null
@@ -280,29 +355,46 @@ export default function MessagesPage() {
     const key = `${listingParam}:${booked}`
     if (handled.current === key) return
     handled.current = key
+
     const id = Number(listingParam)
-    const existing = chats.find((c) => c.listingId === id && (booked ? !!c.booking : !c.booking))
-    if (existing) {
-      setParams({ chat: existing.id }, { replace: true })
-      return
-    }
     const l = getListing(id)
-    if (!l) return
-    const d = details(l)
-    const chat = {
-      id: `n${Date.now()}`, name: d.owner.short, role: 'Владелец', online: true, phone: '+7 701 ••• 56 78', tel: '+77010005678',
-      listingId: id, title: d.title, address: d.address, price: `${formatPrice(d.price)} ₸ / мес`, img: d.img,
-      booking: null, unread: 0, time: 'сейчас', tone: 'blue', isNew: true,
-      messages: [{ id: 1, from: 'system', kind: 'info', text: `Вы начали диалог по объявлению «${d.title}»` }],
-    }
-    setChats((all) => [chat, ...all])
-    setParams({ chat: chat.id }, { replace: true })
-  }, [listingParam, booked, chats, setChats, setParams])
+    const d = l ? details(l) : null
+    const snapshot = d
+      ? {
+          id,
+          title: d.title,
+          address: d.address,
+          price: `${formatPrice(d.price)} ₸ / мес`,
+        }
+      : { id, title: `Объявление #${listingParam}` }
+
+    api
+      .openChat({
+        kind: 'listing',
+        listingId: String(listingParam),
+        listingSnapshot: snapshot,
+      })
+      .then((res) => {
+        if (!res?.chat) return
+        setChats((all) => {
+          const exists = all.some((c) => c.id === res.chat.id)
+          return exists ? all.map((c) => (c.id === res.chat.id ? res.chat : c)) : [res.chat, ...all]
+        })
+        setParams({ chat: res.chat.id }, { replace: true })
+      })
+      .catch((err) => {
+        toast(err.message || 'Не удалось открыть диалог')
+      })
+  }, [listingParam, booked, setChats, setParams, toast])
 
   const active = useMemo(() => chats.find((c) => c.id === activeId), [chats, activeId])
 
   useEffect(() => {
-    if (active?.unread) setChats((all) => all.map((c) => (c.id === active.id ? { ...c, unread: 0 } : c)))
+    if (!active) return
+    if (active.unread > 0) {
+      setChats((all) => all.map((c) => (c.id === active.id ? { ...c, unread: 0 } : c)))
+      api.markChatRead(active.id).catch(() => {})
+    }
   }, [active, setChats])
 
   const open = (id) => setParams({ chat: id })

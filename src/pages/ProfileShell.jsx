@@ -22,7 +22,7 @@ export default function ProfileShell({ children }) {
             </div>
             <div className="pcard__badges">
               <span className="pbadge pbadge--green"><Phone size={13} /> Телефон <Check size={12} strokeWidth={3} /></span>
-              <span className="pbadge">★ 4.9</span>
+              <span className="pbadge">★ {user.rating ?? 4.9}</span>
             </div>
           </div>
           <nav className="pmenu" aria-label="Профиль">
