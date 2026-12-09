@@ -4,8 +4,9 @@ import { generateRoom, photoKeyOf, STAGES } from '../ml/generateRoom'
 import { analyzePhoto } from '../ml/photoAnalysis'
 import Storage3DModal, { StorageViewer, ViewerFallback } from '../three/Storage3DModal'
 import { MIN_PHOTOS } from './listingForm'
+import { formKeyOf } from './listingApi'
 
-export const formKeyOf = (f) => `${f.type}|${f.area}|${f.height}`
+export { formKeyOf }
 
 export function modelState(f) {
   const m = f.model3d
@@ -38,7 +39,7 @@ export function QualityBadge({ q }) {
     : <span className="pq pq--ok" title="Автоматическая проверка качества фото"><Check size={12} strokeWidth={3} /> Хорошее фото</span>
 }
 
-export function Model3DPanel({ f, set, error }) {
+export function Model3DPanel({ f, set, error, prepare }) {
   const [stage, setStage] = useState(-1)
   const [open, setOpen] = useState(false)
   const [fail, setFail] = useState(null)
@@ -58,10 +59,11 @@ export function Model3DPanel({ f, set, error }) {
     setFail(null)
     setStage(0)
     try {
-      const res = await generateRoom(f, { onStage: setStage, signal: ctrl.signal })
+      const listingId = await prepare()
+      const res = await generateRoom(f, { listingId, onStage: setStage, signal: ctrl.signal })
       if (ctrl.signal.aborted) return
       await new Promise((r) => setTimeout(r, 450))
-      set({ model3d: { ...res, formKey: formKeyOf(f) } })
+      set({ model3d: { ...res, photoKey: photoKeyOf(f), formKey: formKeyOf(f) } })
     } catch (e) {
       if (!ctrl.signal.aborted) setFail(e.message)
     } finally {
@@ -128,7 +130,8 @@ export function Model3DPanel({ f, set, error }) {
               {m.source === 'ai' ? <><BrainCircuit size={14} /> Распознано ИИ · {m.model}</> : <><ScanEye size={14} /> Построено по анализу фото</>}
             </span>
             {m.summary && <p className="m3d__summary">{m.summary}</p>}
-            {m.source === 'cv' && <p className="m3d__note">Цвета и материалы определены компьютерным зрением в браузере{m.aiError === 'no_key' ? '. Добавьте GEMINI_API_KEY, чтобы ИИ распознавал вход, стеллажи и материалы.' : '. ИИ сейчас недоступен — можно перегенерировать позже.'}</p>}
+            {m.source === 'cv' && <p className="m3d__note">Цвета и материалы определены компьютерным зрением в браузере{m.aiError === 'no_key' ? '. Добавьте GEMINI_API_KEY на сервере API, чтобы ИИ распознавал вход, стеллажи и материалы.' : '. ИИ сейчас недоступен — можно перегенерировать позже.'}</p>}
+            {m.version && <small className="m3d__note">Версия модели {m.version}</small>}
             <dl className="m3d__dims">
               <div><dt>Ширина</dt><dd>{fmt(m.room.width)} м</dd></div>
               <div><dt>Глубина</dt><dd>{fmt(m.room.depth)} м</dd></div>

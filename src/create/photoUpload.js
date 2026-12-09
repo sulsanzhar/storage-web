@@ -39,7 +39,7 @@ export async function preparePhoto(file) {
   const url = URL.createObjectURL(blob)
   try {
     await withTimeout(checkImage(url), 15000, 'Не удалось прочитать фото. Попробуйте другой файл.')
-    return { url }
+    return { url, blob }
   } catch (error) {
     URL.revokeObjectURL(url)
     throw error

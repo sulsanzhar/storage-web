@@ -302,3 +302,7 @@
 .profile__head > .row-gap { flex: none; flex-wrap: nowrap; }
 @media (max-width: 1240px) { .profile__head > .row-gap { flex-wrap: wrap; justify-content: flex-end; } }
 @media (max-width: 760px) { .profile__head > .row-gap { flex: auto; justify-content: flex-start; } .profile__head > .row-gap .btn { flex: 1 1 auto; } }
+
+/* Amirzhan: server drafts */
+.saved--error, .saved--error svg { color: #b42318; }
+.wizard__loading { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 80px 0; color: var(--muted); font-size: 15px; }

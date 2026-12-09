@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
-import { Bell, Check, ChevronDown, Home, KeyRound, LogOut, Menu, MessageSquare, Plus, Settings, Sparkles, User, X } from 'lucide-react'
+import { Bell, Check, ChevronDown, Home, KeyRound, LogOut, Menu, MessageSquare, Plus, Settings, ShieldCheck, Sparkles, User, X } from 'lucide-react'
+import { currentRoleFromToken } from '../api/listings'
 import Logo from '../components/Logo'
 import Avatar from '../components/Avatar'
 import useClickOutside from '../components/useClickOutside'
@@ -113,6 +114,7 @@ export default function AppHeader({ user, lang, onLang, notifications, setNotifi
                   <Link role="menuitem" to="/profile" onClick={close}><User size={16} /> Профиль</Link>
                   <Link role="menuitem" to="/messages" onClick={close}><MessageSquare size={16} /> Сообщения</Link>
                   <Link role="menuitem" to="/settings" onClick={close}><Settings size={16} /> Настройки</Link>
+                  {currentRoleFromToken() === 'ADMIN' && <Link role="menuitem" to="/moderation" onClick={close}><ShieldCheck size={16} /> Модерация</Link>}
                   <button role="menuitem" className="pop__danger" onClick={onLogout}><LogOut size={16} /> Выйти</button>
                 </div>
               )}

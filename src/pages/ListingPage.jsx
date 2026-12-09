@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
-import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
-  ArrowLeft, ArrowUpDown, Calendar, Check, ChevronLeft, ChevronRight, Clock, Droplets, Flame, Heart, LayoutGrid,
+  ArrowLeft, ArrowUpDown, Calendar, Check, ChevronLeft, ChevronRight, Clock, Droplets, Eye, Flame, Heart, LayoutGrid,
   Loader2, MapPin, MessageSquare, Navigation, Plug, Rotate3d, Scan, Share2, ShieldCheck, Sparkles, Star, Sun, Video, X, Zap, Car,
 } from 'lucide-react'
 import Icon from '../components/Icon'
@@ -14,6 +14,7 @@ import { fetchListingDetail, fetchListingReviews, fetchSimilarListings } from '.
 import { mapCardDtoToListing, mapDetailDtoToView } from '../search/mappers'
 import { fmtDate, monthsLabel, plural, quote, TERMS, tomorrowIso } from './rentalData'
 import Storage3DModal from '../three/Storage3DModal'
+import { listingsApi } from '../api/listings'
 
 const REVIEW_FORMS = ['отзыв', 'отзыва', 'отзывов']
 
@@ -60,6 +61,9 @@ function Gallery({ photos, title, on3d }) {
 
 export default function ListingPage() {
   const { id } = useParams()
+  const [searchParams] = useSearchParams()
+  // ?preview=owner|moderator — draft / on-moderation listing (Amirzhan's preview endpoints)
+  const preview = searchParams.get('preview')
   const navigate = useNavigate()
   const toast = useToast()
   const { liked, toggleLike } = useStore()
@@ -78,10 +82,15 @@ export default function ListingPage() {
     setLoading(true)
     setNotFound(false)
 
+    const detailRequest = preview === 'moderator'
+      ? listingsApi.getModerationPreview(id)
+      : preview
+        ? listingsApi.getOwnerPreview(id)
+        : fetchListingDetail(id, { signal: controller.signal })
     Promise.all([
-      fetchListingDetail(id, { signal: controller.signal }),
-      fetchSimilarListings(id, { signal: controller.signal }).catch(() => []),
-      fetchListingReviews(id, { page: 1, limit: 10 }, { signal: controller.signal }).catch(() => ({ items: [] })),
+      detailRequest,
+      preview ? Promise.resolve([]) : fetchSimilarListings(id, { signal: controller.signal }).catch(() => []),
+      preview ? Promise.resolve({ items: [] }) : fetchListingReviews(id, { page: 1, limit: 10 }, { signal: controller.signal }).catch(() => ({ items: [] })),
     ])
       .then(([detailDto, similarDtos, reviewsRes]) => {
         setDetail(mapDetailDtoToView(detailDto))
@@ -103,9 +112,9 @@ export default function ListingPage() {
       })
 
     return () => controller.abort()
-  }, [id])
+  }, [id, preview])
 
-  if (notFound) return <Navigate to="/search" replace />
+  if (notFound) return <Navigate to={preview ? '/profile?tab=listings' : '/search'} replace />
 
   if (loading || !detail) {
     return (
@@ -157,6 +166,13 @@ export default function ListingPage() {
             </button>
           </div>
         </div>
+
+        {preview && (
+          <div className="info-banner info-banner--left">
+            <Eye size={19} />
+            <div><b>Предпросмотр</b><p>Так объявление увидят арендаторы после модерации. Сейчас оно видно только владельцу и модераторам.</p></div>
+          </div>
+        )}
 
         <div className="detail">
           <div className="detail__main">
