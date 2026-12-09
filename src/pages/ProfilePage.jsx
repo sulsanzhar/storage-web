@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   AlertTriangle, Archive, Check, CheckCheck, ChevronDown, ChevronUp, Clock, Eye, FileText, Heart, Image as ImageIcon,
@@ -13,6 +13,10 @@ import { LISTINGS } from '../search/listings'
 import { ListingCard } from '../search/ListingCard'
 import ProfileShell, { EmptyState } from './ProfileShell'
 import ConfirmModal from './ConfirmModal'
+import { createReview } from '../api/catalog'
+import { hasAccessToken } from '../api/client'
+import { fetchFavorites } from '../api/favorites'
+import { mapCardDtoToListing } from '../search/mappers'
 import ReviewModal from './ReviewModal'
 import {
   daysBetween, daysLabel, details, downloadReceipt, fmtDate, getListing, initialsOf, LISTING_STATUSES,
@@ -116,7 +120,21 @@ function RentalsTab() {
         key={reviewing?.id}
         rental={reviewing}
         onClose={() => { setReviewing(null); if (params.get('review')) setParams({ tab: 'rentals' }, { replace: true }) }}
-        onSubmit={({ stars }) => {
+        onSubmit={async ({ stars, likes, text }) => {
+          const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(reviewing.id))
+          if (hasAccessToken() && isUuid) {
+            try {
+              await createReview({
+                rentalId: reviewing.id,
+                rating: stars,
+                tags: likes,
+                text: text?.trim() || undefined,
+              })
+            } catch (err) {
+              toast(err?.code === 'REVIEW_ALREADY_EXISTS' ? 'Отзыв по этой аренде уже оставлен' : 'Не удалось отправить отзыв на сервер')
+              return
+            }
+          }
           updateRental(reviewing.id, { rating: stars })
           setReviewing(null)
           toast('Спасибо! Отзыв опубликован на странице склада')
@@ -348,7 +366,23 @@ function ListingsTab({ onAdd }) {
 function FavoritesTab() {
   const { liked, toggleLike } = useStore()
   const navigate = useNavigate()
-  const items = liked.map((id) => LISTINGS.find((l) => l.id === id)).filter(Boolean)
+  const [serverItems, setServerItems] = useState(null)
+
+  useEffect(() => {
+    if (!hasAccessToken()) return
+    let active = true
+    fetchFavorites({ page: 1, limit: 50 })
+      .then((res) => {
+        if (active) setServerItems((res?.items || []).map(mapCardDtoToListing))
+      })
+      .catch(() => {})
+    return () => { active = false }
+  }, [liked.length])
+
+  const items = serverItems
+    ? serverItems.filter((item) => liked.includes(item.id))
+    : liked.map((id) => LISTINGS.find((l) => l.id === id)).filter(Boolean)
+
   if (!items.length) {
     return (
       <EmptyState
@@ -363,7 +397,7 @@ function FavoritesTab() {
   return (
     <div className="fgrid">
       {items.map((l) => (
-        <ListingCard key={l.id} l={l} liked onLike={toggleLike} selected={false} onSelect={() => navigate(`/listing/${l.id}`)} onOpen={() => navigate(`/listing/${l.id}`)} />
+        <ListingCard key={l.id} l={l} liked onLike={toggleLike} selected={false} onSelect={() => navigate(`/listing/${l.id}`)} onOpen={() => navigate(`/listing/${l.id}`)} fair={l.fair} />
       ))}
     </div>
   )

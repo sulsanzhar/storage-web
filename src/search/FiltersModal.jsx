@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ArrowUpDown, Clock, Flame, Plug, ShieldCheck, Video, X } from 'lucide-react'
 import Modal from '../components/Modal'
-import { ACCESS_OPTIONS, AMENITIES, LISTINGS } from './listings'
-import { applyFilters, placesWord } from './filters'
+import { searchListings } from '../api/catalog'
+import { ACCESS_OPTIONS, AMENITIES } from './listings'
+import { placesWord } from './filters'
+import { filtersToApiParams } from './mappers'
 
 const AMEN_ICONS = { heat: Flame, h24: Clock, video: Video, lift: ArrowUpDown, security: ShieldCheck, power: Plug }
 const ADV_RESET = { amen: [], access: 'any', verified: false, instant: false }
@@ -22,12 +24,27 @@ function Toggle({ checked, onChange, label, hint, id }) {
 
 export default function FiltersModal({ open, filters, onClose, onApply }) {
   const [draft, setDraft] = useState(filters)
+  const [count, setCount] = useState(null)
 
   useEffect(() => {
     if (open) setDraft(filters)
   }, [open, filters])
 
-  const count = useMemo(() => applyFilters(LISTINGS, draft).length, [draft])
+  useEffect(() => {
+    if (!open) return
+    const controller = new AbortController()
+    const timer = setTimeout(() => {
+      const apiParams = filtersToApiParams(draft, { page: 1, limit: 1 })
+      searchListings(apiParams, { signal: controller.signal })
+        .then((res) => setCount(res.meta?.total ?? 0))
+        .catch(() => {})
+    }, 150)
+    return () => {
+      clearTimeout(timer)
+      controller.abort()
+    }
+  }, [open, draft])
+
   const set = (patch) => setDraft((d) => ({ ...d, ...patch }))
   const toggleAmen = (id) => set({ amen: draft.amen.includes(id) ? draft.amen.filter((a) => a !== id) : [...draft.amen, id] })
 
@@ -81,7 +98,7 @@ export default function FiltersModal({ open, filters, onClose, onApply }) {
       <div className="filters__foot">
         <button className="link-btn" onClick={() => set(ADV_RESET)}>Сбросить всё</button>
         <button className="btn btn--primary" onClick={() => onApply(draft)}>
-          Показать {count} {placesWord(count)}
+          {count === null ? 'Применить' : `Показать ${count} ${placesWord(count)}`}
         </button>
       </div>
     </Modal>

@@ -10,7 +10,7 @@ import useClickOutside from '../components/useClickOutside'
 import { DEMO_QUERY, RADII, SAMPLE_PHOTOS } from './appData'
 import { formatPrice } from './spaceFit'
 import { DISTRICTS } from '../search/geo'
-import { askAssistant, buildResult, nearby, pickPlaces, resolveOrigin } from './assistant'
+import { askAssistant, fetchNearbyPreview, resolveOrigin } from './assistant'
 
 const MAX_TEXT = 500
 const MAX_PHOTOS = 10
@@ -27,16 +27,6 @@ const SORTS = [
 
 const TAG_ICONS = { '24/7': Clock, Охрана: ShieldCheck, Видео: Video, Сухо: Droplets, Отопление: Flame }
 const DISTRICT_LABELS = DISTRICTS.map((d) => d.label)
-
-function radiusFor(km) {
-  return RADII.find((r) => r.km >= km) || RADII[RADII.length - 1]
-}
-
-function wider(from, to) {
-  return to.km === Infinity
-    ? `В радиусе ${from.label} подходящих мест нет — показываем ближайшие по всему городу.`
-    : `В радиусе ${from.label} подходящих мест нет — показываем ближайшие в радиусе ${to.label}.`
-}
 
 function meLabel(origin) {
   return origin.mine ? 'Вы здесь' : origin.label.replace(/^Алматы,\s*/, '')
@@ -102,9 +92,17 @@ function AgentForm({ data, setData, onSubmit, loading, slow }) {
   const fileRef = useRef(null)
   const [geo, setGeo] = useState(data.geo ? 'ok' : 'idle')
   const [active, setActive] = useState(null)
-  const radius = RADII.find((r) => r.id === data.radius)
+  const [places, setPlaces] = useState([])
+  const radius = RADII.find((r) => r.id === data.radius) || RADII[1]
   const origin = resolveOrigin({ geo: data.geo, place: null, district: data.district })
-  const places = useMemo(() => nearby(origin), [origin.lat, origin.lng])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    fetchNearbyPreview(origin, { limit: 30, signal: controller.signal })
+      .then(setPlaces)
+      .catch(() => {})
+    return () => controller.abort()
+  }, [origin.lat, origin.lng])
 
   const addFiles = (files) => {
     const urls = [...files].filter((f) => f.type.startsWith('image/')).map((f) => URL.createObjectURL(f))
@@ -307,7 +305,7 @@ function Results({ result, onOpen }) {
                     <span className="tag-dark"><MapPin size={13} /> {p.km} км {origin.mine ? 'от вас' : 'от точки'}</span>
                     <span className="tag-green"><Sparkles size={13} /> Подходит {p.match}%</span>
                     {p.tags.map((t) => {
-                      const TagIcon = TAG_ICONS[t]
+                      const TagIcon = TAG_ICONS[t] || Info
                       return <span key={t} className="tag-blue"><TagIcon size={13} /> {t}</span>
                     })}
                   </div>
@@ -354,47 +352,25 @@ export default function AiAgent({ open, initialText, onClose }) {
     setSlow(false)
     const slowTimer = setTimeout(() => setSlow(true), 6000)
     try {
-      const response = await askAssistant({ text: data.text, address: data.address })
-      const built = buildResult({ response, text: data.text })
-      if (!built.ai && !built.fit) {
-        setError(response.aiError === 'no_key'
-          ? 'Ключ ИИ не задан, а упрощённый разбор не узнал вещи. Перечислите их через запятую: «диван, 5 коробок, велосипед».'
-          : `${response.aiError}. Перечислите вещи через запятую: «диван, 5 коробок, велосипед».`)
-        return
-      }
-      const origin = resolveOrigin({ geo: data.geo, place: response.place, district: data.district })
-      const askedKm = built.ai?.radius_km
-      let radius = askedKm ? { ...radiusFor(askedKm), km: askedKm, label: `${askedKm} км` } : RADII.find((r) => r.id === data.radius)
-      let found = pickPlaces({ fit: built.fit, ai: built.ai, origin, radiusKm: radius.km })
-      const notes = []
-      if (!found.length) {
-        const first = radius
-        for (const r of RADII.filter((x) => x.km > first.km)) {
-          found = pickPlaces({ fit: built.fit, ai: built.ai, origin, radiusKm: r.km })
-          radius = r
-          if (found.length) break
-        }
-        if (found.length) {
-          notes.push(wider(first, radius))
-        }
-      }
-      if (built.source === 'local') {
-        notes.push(response.aiError === 'no_key'
-          ? 'Ключ ИИ не задан — использован упрощённый разбор по словам.'
-          : 'ИИ сейчас перегружен — использован упрощённый разбор по словам. Попробуйте ещё раз через минуту.')
-      }
-      if (origin.note) notes.push(origin.note)
-      else if (!data.geo && response.placeQuery && !response.place) notes.push(`Не нашли «${response.placeQuery}» на карте — ищем от центра района.`)
-      setResult({
-        ...built,
-        origin,
-        radius,
-        notes,
-        found,
+      const selectedRadius = RADII.find((r) => r.id === data.radius)
+      const radiusKm = selectedRadius && Number.isFinite(selectedRadius.km) ? selectedRadius.km : undefined
+      const mapped = await askAssistant({
+        text: data.text,
+        address: data.address,
+        geo: data.geo,
+        district: data.district,
+        radiusKm,
       })
+      setResult(mapped)
       setStep('result')
     } catch (e) {
-      setError(`Не удалось связаться с сервером: ${e.message}`)
+      if (e?.status === 401) {
+        setError('AI-ассистент доступен только авторизованным пользователям. Войдите в аккаунт.')
+      } else if (e?.status === 429) {
+        setError('Превышен лимит запросов (10 в минуту). Подождите немного и попробуйте снова.')
+      } else {
+        setError(`Не удалось связаться с сервером: ${e.message}`)
+      }
     } finally {
       clearTimeout(slowTimer)
       setLoading(false)

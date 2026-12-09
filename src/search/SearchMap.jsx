@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { Check, Minus, Navigation, Plus } from 'lucide-react'
 import { formatPrice } from '../app/spaceFit'
+import { computeBboxFromPanZoom, projectLatLng } from './mappers'
 
 const ME = { x: 46, y: 50 }
 const PARKS = [
@@ -15,16 +16,28 @@ export default function SearchMap({ listings, selectedId, hoverId, onSelect, onO
   const [pan, setPan] = useState({ x: 0, y: 0 })
   const [searchOnMove, setSearchOnMove] = useState(true)
   const drag = useRef(null)
+  const viewportRef = useRef(null)
 
+  const coordsOf = (l) => (Array.isArray(l.map) ? l.map : projectLatLng(l.lat, l.lng))
   const selected = listings.find((l) => l.id === selectedId)
 
   const pins = []
   const ordered = [...listings].sort((a, b) => (b.id === selectedId) - (a.id === selectedId) || (b.id === hoverId) - (a.id === hoverId))
   for (const l of ordered) {
-    const [x, y] = l.map
+    const [x, y] = coordsOf(l)
     if (x < 3 || x > 97 || y < 4 || y > 96) continue
-    if (pins.some((p) => Math.abs(p.map[0] - x) < 8 && Math.abs(p.map[1] - y) < 6)) continue
+    if (pins.some((p) => {
+      const [px, py] = coordsOf(p)
+      return Math.abs(px - x) < 7 && Math.abs(py - y) < 5
+    })) continue
     pins.push(l)
+  }
+
+  const emitMoved = (nextPan, nextZoom) => {
+    if (!searchOnMove || !onMoved) return
+    const rect = viewportRef.current?.getBoundingClientRect()
+    const bbox = computeBboxFromPanZoom(nextPan, nextZoom, rect?.width || 600, rect?.height || 460)
+    onMoved(bbox)
   }
 
   const onPointerDown = (e) => {
@@ -43,17 +56,28 @@ export default function SearchMap({ listings, selectedId, hoverId, onSelect, onO
   const onPointerUp = () => {
     const d = drag.current
     drag.current = null
-    if (d?.moved && searchOnMove) onMoved()
+    if (d?.moved) emitMoved(pan, zoom)
   }
 
   const recenter = () => {
-    setPan({ x: 0, y: 0 })
+    const nextPan = { x: 0, y: 0 }
+    setPan(nextPan)
     setZoom(1)
+    if (onMoved) onMoved(null)
   }
+
+  const changeZoom = (delta) => {
+    const nextZoom = Math.max(0.8, Math.min(1.8, +(zoom + delta).toFixed(1)))
+    setZoom(nextZoom)
+    emitMoved(pan, nextZoom)
+  }
+
+  const selectedCoords = selected ? coordsOf(selected) : null
 
   return (
     <div className="smap">
       <div
+        ref={viewportRef}
         className="smap__viewport"
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
@@ -71,7 +95,7 @@ export default function SearchMap({ listings, selectedId, hoverId, onSelect, onO
           </svg>
           <div className="smap__me" style={{ left: `${ME.x}%`, top: `${ME.y}%` }} aria-label="Вы здесь"><span /></div>
           {pins.map((l) => {
-            const [x, y] = l.map
+            const [x, y] = coordsOf(l)
             const active = l.id === selectedId
             return (
               <button
@@ -85,12 +109,12 @@ export default function SearchMap({ listings, selectedId, hoverId, onSelect, onO
               </button>
             )
           })}
-          {selected && selected.map[0] >= 3 && selected.map[0] <= 97 && (
-            <div className="smap__popup" style={{ left: `${selected.map[0]}%`, top: `${selected.map[1]}%` }}>
-              <img src={selected.img} alt="" />
+          {selected && selectedCoords && selectedCoords[0] >= 3 && selectedCoords[0] <= 97 && (
+            <div className="smap__popup" style={{ left: `${selectedCoords[0]}%`, top: `${selectedCoords[1]}%` }}>
+              {selected.img && <img src={selected.img} alt="" />}
               <div>
                 <strong>{selected.title}</strong>
-                <small>{formatPrice(selected.price)} ₸ / мес · {selected.km} км</small>
+                <small>{formatPrice(selected.price)} ₸ / мес{selected.km !== null ? ` · ${selected.km} км` : ''}</small>
               </div>
               <button className="btn btn--primary btn--xs" onClick={() => onOpen(selected)}>Смотреть</button>
             </div>
@@ -106,8 +130,8 @@ export default function SearchMap({ listings, selectedId, hoverId, onSelect, onO
 
       <div className="smap__controls">
         <div className="map__zoom">
-          <button aria-label="Приблизить" onClick={() => setZoom((z) => Math.min(1.8, +(z + 0.2).toFixed(1)))}><Plus size={18} /></button>
-          <button aria-label="Отдалить" onClick={() => setZoom((z) => Math.max(0.8, +(z - 0.2).toFixed(1)))}><Minus size={18} /></button>
+          <button aria-label="Приблизить" onClick={() => changeZoom(0.2)}><Plus size={18} /></button>
+          <button aria-label="Отдалить" onClick={() => changeZoom(-0.2)}><Minus size={18} /></button>
         </div>
         <button className="map__locate" aria-label="Вернуться к моему местоположению" onClick={recenter}><Navigation size={17} /></button>
       </div>

@@ -1,8 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import {
   ArrowLeft, ArrowUpDown, Calendar, Check, ChevronLeft, ChevronRight, Clock, Droplets, Flame, Heart, LayoutGrid,
-  MapPin, MessageSquare, Navigation, Plug, Rotate3d, Scan, Share2, ShieldCheck, Sparkles, Star, Sun, Video, X, Zap, Car,
+  Loader2, MapPin, MessageSquare, Navigation, Plug, Rotate3d, Scan, Share2, ShieldCheck, Sparkles, Star, Sun, Video, X, Zap, Car,
 } from 'lucide-react'
 import Icon from '../components/Icon'
 import Modal from '../components/Modal'
@@ -10,10 +10,10 @@ import { CornerOrnament } from '../components/Ornament'
 import { useToast } from '../components/Toast'
 import { formatPrice } from '../app/spaceFit'
 import { useStore } from '../app/store'
-import { details, fmtDate, getListing, monthsLabel, plural, quote, TERMS, tomorrowIso } from './rentalData'
+import { fetchListingDetail, fetchListingReviews, fetchSimilarListings } from '../api/catalog'
+import { mapCardDtoToListing, mapDetailDtoToView } from '../search/mappers'
+import { fmtDate, monthsLabel, plural, quote, TERMS, tomorrowIso } from './rentalData'
 import Storage3DModal from '../three/Storage3DModal'
-import { fairPrice, MODEL_INFO } from '../ml/priceModel'
-import { matchPct, similar } from '../ml/recommend'
 
 const REVIEW_FORMS = ['отзыв', 'отзыва', 'отзывов']
 
@@ -67,13 +67,61 @@ export default function ListingPage() {
   const [months, setMonths] = useState(3)
   const [open3d, setOpen3d] = useState(false)
 
-  const listing = getListing(id)
-  if (!listing) return <Navigate to="/search" replace />
-  const d = details(listing)
+  const [detail, setDetail] = useState(null)
+  const [alike, setAlike] = useState([])
+  const [reviews, setReviews] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [notFound, setNotFound] = useState(false)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    setLoading(true)
+    setNotFound(false)
+
+    Promise.all([
+      fetchListingDetail(id, { signal: controller.signal }),
+      fetchSimilarListings(id, { signal: controller.signal }).catch(() => []),
+      fetchListingReviews(id, { page: 1, limit: 10 }, { signal: controller.signal }).catch(() => ({ items: [] })),
+    ])
+      .then(([detailDto, similarDtos, reviewsRes]) => {
+        setDetail(mapDetailDtoToView(detailDto))
+        setAlike(
+          (similarDtos || []).map((item) => ({
+            ...mapCardDtoToListing(item),
+            matchPct: item.matchPct ?? 0,
+          })),
+        )
+        setReviews(reviewsRes?.items || [])
+      })
+      .catch((err) => {
+        if (err?.name !== 'AbortError') {
+          setNotFound(true)
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false)
+      })
+
+    return () => controller.abort()
+  }, [id])
+
+  if (notFound) return <Navigate to="/search" replace />
+
+  if (loading || !detail) {
+    return (
+      <div className="page pattern-bg">
+        <div className="container page__inner" style={{ padding: '80px 0', textAlign: 'center' }}>
+          <Loader2 size={28} className="spin text-blue" />
+          <p style={{ marginTop: 12 }}>Загружаем объявление…</p>
+        </div>
+      </div>
+    )
+  }
+
+  const d = detail
   const q = quote(d.price, months)
   const isLiked = liked.includes(d.id)
-  const fair = fairPrice(listing)
-  const alike = similar(listing, 4)
+  const fair = d.fair
 
   const share = async () => {
     const url = window.location.href
@@ -98,7 +146,7 @@ export default function ListingPage() {
           <nav className="crumbs" aria-label="Навигация">
             <Link to="/search" className="crumbs__back"><ArrowLeft size={16} /> Найти хранилище</Link>
             <ChevronRight size={15} />
-            <span>Алматы</span>
+            <span>{d.city}</span>
             <ChevronRight size={15} />
             <b>{d.shortTitle}</b>
           </nav>
@@ -124,8 +172,10 @@ export default function ListingPage() {
             <h1 className="detail__title">{d.fullTitle}</h1>
             <p className="detail__meta">
               <span><MapPin size={16} /> {d.fullAddress}</span>
-              <span className="tag-dark"><Navigation size={13} /> {d.km} км от вас</span>
-              <span className="detail__rating"><Star size={17} /> <b>{d.rating.toFixed(1)}</b> ({d.reviews} {plural(d.reviews, REVIEW_FORMS)})</span>
+              {d.km > 0 && <span className="tag-dark"><Navigation size={13} /> {d.km} км от вас</span>}
+              <span className="detail__rating">
+                <Star size={17} /> <b>{d.rating.toFixed(1)}</b> ({d.reviews} {plural(d.reviews, REVIEW_FORMS)}{d.isDemoStats ? ' · демо' : ''})
+              </span>
             </p>
 
             <div className="specs">
@@ -152,29 +202,55 @@ export default function ListingPage() {
               <span className="btn btn--primary btn--sm">Открыть 3D</span>
             </button>
 
-            <h2 className="detail__h2 ml-head"><Sparkles size={18} /> Похожие места <small>подобраны ML-моделью</small></h2>
-            <div className="alike">
-              {alike.map(({ l, score }) => (
-                <Link key={l.id} to={`/listing/${l.id}`} className="alike__card">
-                  <img src={l.img} alt="" loading="lazy" />
-                  <span className="alike__match">{matchPct(score)}% совпадение</span>
-                  <b>{l.title}</b>
-                  <small>{l.address} · {l.km} км</small>
-                  <strong>{formatPrice(l.price)} ₸ <em>/ мес</em></strong>
-                </Link>
-              ))}
-            </div>
+            {reviews.length > 0 && (
+              <>
+                <h2 className="detail__h2">Отзывы арендаторов ({reviews.length})</h2>
+                <div className="reviews-list" style={{ display: 'grid', gap: 12, marginBottom: 24 }}>
+                  {reviews.map((rev) => (
+                    <article key={rev.id} style={{ background: '#fff', borderRadius: 14, padding: 16, border: '1px solid rgba(15,23,42,.08)' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
+                        <strong>{rev.author?.firstName} {rev.author?.lastNameInitial ? `${rev.author.lastNameInitial}.` : ''}</strong>
+                        <span className="detail__rating"><Star size={14} /> <b>{rev.rating}</b></span>
+                      </div>
+                      {rev.text && <p style={{ margin: 0 }}>{rev.text}</p>}
+                    </article>
+                  ))}
+                </div>
+              </>
+            )}
+
+            {alike.length > 0 && (
+              <>
+                <h2 className="detail__h2 ml-head"><Sparkles size={18} /> Похожие места <small>подобраны ML-моделью</small></h2>
+                <div className="alike">
+                  {alike.map((l) => (
+                    <Link key={l.id} to={`/listing/${l.id}`} className="alike__card">
+                      <img src={l.img} alt="" loading="lazy" />
+                      <span className="alike__match">{l.matchPct}% совпадение</span>
+                      <b>{l.title}</b>
+                      <small>{l.address} · {l.km} км</small>
+                      <strong>{formatPrice(l.price)} ₸ <em>/ мес</em></strong>
+                    </Link>
+                  ))}
+                </div>
+              </>
+            )}
           </div>
 
           <aside className="detail__side">
             <div className="book">
               <div className="book__price">
                 <p><strong>{formatPrice(d.price)} ₸</strong> / месяц</p>
-                <span className="free-badge">Свободно с {fmtDate(tomorrowIso()).slice(0, 5)}</span>
+                {d.availableFrom && <span className="free-badge">Свободно с {fmtDate(d.availableFrom).slice(0, 5)}</span>}
               </div>
-              <p className={`ml-fair ml-fair--${fair.verdict}`} title={`Модель обучена на ${MODEL_INFO.n} объявлениях, средняя ошибка ±${formatPrice(MODEL_INFO.mae)} ₸`}>
-                <Sparkles size={14} /> {fair.verdict === 'good' ? 'Цена ниже рынка' : fair.verdict === 'high' ? 'Цена выше рынка' : 'Цена по рынку'} · ML-оценка {formatPrice(fair.predicted)} ₸
-              </p>
+              {fair && (
+                <p
+                  className={`ml-fair ml-fair--${fair.verdict}`}
+                  title={`Модель обучена на ${fair.sampleSize} объявлениях, средняя ошибка ±${formatPrice(fair.mae)} ₸`}
+                >
+                  <Sparkles size={14} /> {fair.verdict === 'good' ? 'Цена ниже рынка' : fair.verdict === 'high' ? 'Цена выше рынка' : 'Цена по рынку'} · ML-оценка {formatPrice(fair.predicted)} ₸
+                </p>
+              )}
               <div className="book__fields">
                 <label>
                   <span>Начало</span>
@@ -222,15 +298,15 @@ export default function ListingPage() {
                 <div><dt>{d.owner.months} мес</dt><dd>на платформе</dd></div>
               </dl>
               <ul className="owner__checks">
-                <li><Check size={15} /> Телефон подтверждён по SMS</li>
-                <li><Check size={15} /> ИИН проверен</li>
+                {d.owner.phoneVerified && <li><Check size={15} /> Телефон подтверждён по SMS</li>}
+                {d.verified && <li><Check size={15} /> Проверенный владелец</li>}
                 <li><Check size={15} /> Документы на помещение проверены</li>
               </ul>
             </div>
           </aside>
         </div>
       </div>
-      <Storage3DModal open={open3d} onClose={() => setOpen3d(false)} listing={listing} title={`3D-вид: ${d.fullTitle}`} />
+      <Storage3DModal open={open3d} onClose={() => setOpen3d(false)} listing={d} title={`3D-вид: ${d.fullTitle}`} />
     </div>
   )
 }

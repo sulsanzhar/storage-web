@@ -1,6 +1,17 @@
+import { useEffect, useState } from 'react'
 import { ArrowRight, Scan } from 'lucide-react'
 import { CATEGORIES, FEATURES, SITUATIONS } from '../data'
 import Icon from '../components/Icon'
+import { fetchFacets } from '../api/catalog'
+
+const CAT_ID_TO_TYPE = {
+  garage: 'GARAGE',
+  box: 'BOX',
+  pantry: 'PANTRY',
+  container: 'CONTAINER',
+  room: 'ROOM',
+  basement: 'BASEMENT',
+}
 
 export function Features() {
   return (
@@ -44,6 +55,18 @@ export function Situations() {
 }
 
 export function Categories({ active, onSelect }) {
+  const [counts, setCounts] = useState(null)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    fetchFacets('Almaty', { signal: controller.signal })
+      .then((res) => {
+        if (res?.byType) setCounts(res.byType)
+      })
+      .catch(() => {})
+    return () => controller.abort()
+  }, [])
+
   return (
     <section className="section pattern-bg" id="categories">
       <div className="container">
@@ -52,19 +75,23 @@ export function Categories({ active, onSelect }) {
           <p>Выберите тип помещения — покажем подходящие предложения на странице поиска.</p>
         </header>
         <div className="grid grid--6">
-          {CATEGORIES.map((c) => (
-            <button
-              key={c.id}
-              className={`category ${active === c.id ? 'is-active' : ''}`}
-              aria-pressed={active === c.id}
-              onClick={() => onSelect(c.id)}
-            >
-              <span className="icon-box icon-box--lg"><Icon name={c.icon} size={22} /></span>
-              <strong>{c.title}</strong>
-              <small>{c.count}</small>
-              <span className="link-arrow">Смотреть <ArrowRight size={15} /></span>
-            </button>
-          ))}
+          {CATEGORIES.map((c) => {
+            const typeCode = CAT_ID_TO_TYPE[c.id]
+            const liveCount = counts && typeCode ? `${counts[typeCode] ?? 0} мест` : c.count
+            return (
+              <button
+                key={c.id}
+                className={`category ${active === c.id ? 'is-active' : ''}`}
+                aria-pressed={active === c.id}
+                onClick={() => onSelect(c.id)}
+              >
+                <span className="icon-box icon-box--lg"><Icon name={c.icon} size={22} /></span>
+                <strong>{c.title}</strong>
+                <small>{liveCount}</small>
+                <span className="link-arrow">Смотреть <ArrowRight size={15} /></span>
+              </button>
+            )
+          })}
         </div>
       </div>
     </section>

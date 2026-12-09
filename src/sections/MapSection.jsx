@@ -1,7 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Globe, List, Map as MapIcon, Minus, Navigation, Plus, Scan, Star } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import { CITIES, MAP_COUNTS, MAP_FILTERS, MAP_PINS, PLACES } from '../data'
 import Dropdown from '../components/Dropdown'
+import { fetchFacets, fetchMapPins } from '../api/catalog'
+import { CODE_TO_RU_TYPE, projectLatLng, RU_TYPE_TO_CODE } from '../search/mappers'
+import { formatPrice } from '../app/spaceFit'
 
 const ROADS_V = [28.9, 42.1, 58.6, 71.8, 85.9]
 const ROADS_H = [14.9, 36.4, 57.3, 74.2]
@@ -34,6 +38,8 @@ export default function MapSection() {
   const [filter, setFilter] = useState('Все')
   const [selected, setSelected] = useState(1)
   const [zoom, setZoom] = useState(1)
+  const [livePins, setLivePins] = useState(null)
+  const [liveFacets, setLiveFacets] = useState(null)
   const viewportRef = useRef(null)
 
   useEffect(() => {
@@ -41,10 +47,51 @@ export default function MapSection() {
     if (el) el.scrollLeft = (el.scrollWidth - el.clientWidth) * 0.55
   }, [])
 
-  const pins = useMemo(() => MAP_PINS.filter((p) => filter === 'Все' || p.type === filter), [filter])
+  useEffect(() => {
+    const controller = new AbortController()
+    const apiCity = city === 'Алматы' ? 'Almaty' : city
+    const typeCode = filter !== 'Все' ? RU_TYPE_TO_CODE[filter] : undefined
+
+    Promise.all([
+      fetchFacets(apiCity, { signal: controller.signal }),
+      fetchMapPins({ city: apiCity, types: typeCode ? [typeCode] : undefined }, { signal: controller.signal }),
+    ])
+      .then(([facetsRes, pinsRes]) => {
+        setLiveFacets(facetsRes)
+        const mapped = (pinsRes || []).slice(0, 30).map((pin) => {
+          const [x, y] = projectLatLng(pin.lat, pin.lng)
+          return {
+            id: pin.id,
+            x,
+            y,
+            type: CODE_TO_RU_TYPE[pin.type] || pin.type,
+            price: formatPrice(pin.price),
+          }
+        })
+        setLivePins(mapped)
+        if (mapped.length) setSelected(mapped[0].id)
+      })
+      .catch(() => {})
+
+    return () => controller.abort()
+  }, [city, filter])
+
+  const pins = useMemo(() => {
+    if (livePins) return livePins
+    return MAP_PINS.filter((p) => filter === 'Все' || p.type === filter)
+  }, [livePins, filter])
+
   const active = pins.find((p) => p.id === selected)
-  const place = active && PLACES.find((p) => p.id === active.placeId)
-  const count = city === 'Алматы' ? MAP_COUNTS[filter] : 0
+  const place = active && !livePins && PLACES.find((p) => p.id === active.placeId)
+
+  const count = useMemo(() => {
+    if (liveFacets) {
+      if (filter === 'Все') return liveFacets.total ?? 0
+      const code = RU_TYPE_TO_CODE[filter]
+      return code ? (liveFacets.byType?.[code] ?? 0) : 0
+    }
+    return city === 'Алматы' ? MAP_COUNTS[filter] : 0
+  }, [liveFacets, city, filter])
 
   return (
     <section className="section pattern-bg" id="map">
@@ -54,7 +101,7 @@ export default function MapSection() {
             <h2>Места хранения рядом с вами</h2>
             <p>Интерактивная карта: доступные объявления, цены и районы. Начинаем с Алматы — следом другие города Казахстана.</p>
           </div>
-          <a href="#map" className="btn btn--primary"><MapIcon size={17} /> Открыть поиск на карте</a>
+          <Link to="/search?view=map" className="btn btn--primary"><MapIcon size={17} /> Открыть поиск на карте</Link>
         </header>
 
         <div className="map">
@@ -120,7 +167,7 @@ export default function MapSection() {
               <li><span className="lg lg--free" /> Свободное помещение</li>
               <li><span className="lg lg--me" /> Вы здесь</li>
             </ul>
-            <a href="#popular" className="btn btn--outline btn--block btn--sm"><List size={17} /> Показать списком</a>
+            <Link to="/search" className="btn btn--outline btn--block btn--sm"><List size={17} /> Показать списком</Link>
           </aside>
 
           <div className="map__controls">
@@ -128,7 +175,7 @@ export default function MapSection() {
               <button aria-label="Приблизить" onClick={() => setZoom((z) => Math.min(1.6, +(z + 0.2).toFixed(1)))}><Plus size={18} /></button>
               <button aria-label="Отдалить" onClick={() => setZoom((z) => Math.max(1, +(z - 0.2).toFixed(1)))}><Minus size={18} /></button>
             </div>
-            <button className="map__locate" aria-label="Моё местоположение" onClick={() => { setZoom(1); setSelected(1); setFilter('Все') }}>
+            <button className="map__locate" aria-label="Моё местоположение" onClick={() => { setZoom(1); setFilter('Все') }}>
               <Navigation size={17} />
             </button>
           </div>

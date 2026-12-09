@@ -13,6 +13,7 @@ import { Cta, Faq, Footer } from './sections/Bottom'
 import AuthModal from './app/AuthModal'
 import Dashboard from './app/Dashboard'
 import LoginPage from './pages/LoginPage'
+import { loadGuestFavorites, saveGuestFavorites } from './api/favorites'
 
 const STORAGE_KEY = 'storage-spaces-user'
 const LAST_KEY = 'storage-spaces-last-user'
@@ -45,10 +46,14 @@ function saveUser(user) {
 
 function Landing({ lang, onLang, onAuth }) {
   const [category, setCategory] = useState('garage')
-  const [liked, setLiked] = useState([])
+  const [liked, setLiked] = useState(loadGuestFavorites)
 
   const toggleLike = (id) =>
-    setLiked((list) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]))
+    setLiked((list) => {
+      const next = list.includes(id) ? list.filter((x) => x !== id) : [...list, id]
+      saveGuestFavorites(next)
+      return next
+    })
 
   const handleSearch = () => document.getElementById('popular')?.scrollIntoView({ behavior: 'smooth' })
 

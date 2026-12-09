@@ -1,6 +1,11 @@
+import { useEffect, useState } from 'react'
 import { ArrowRight, Heart, MapPin, Scan, Search, Star, User } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import { PLACES, TENANT_STEPS } from '../data'
 import Icon from '../components/Icon'
+import { searchListings } from '../api/catalog'
+import { mapCardDtoToListing } from '../search/mappers'
+import { formatPrice } from '../app/spaceFit'
 
 export function PlaceCard({ place, liked, onLike }) {
   return (
@@ -18,7 +23,7 @@ export function PlaceCard({ place, liked, onLike }) {
         </button>
       </div>
       <div className="place__body">
-        <h3>{place.title}</h3>
+        <h3><Link to={`/listing/${place.id}`}>{place.title}</Link></h3>
         <p className="place__addr"><MapPin size={15} /> {place.address}</p>
         <div className="place__tags">
           <span className="chip chip--blue"><Scan size={12} /> {place.size}</span>
@@ -34,6 +39,35 @@ export function PlaceCard({ place, liked, onLike }) {
 }
 
 export function Popular({ liked, onLike }) {
+  const [places, setPlaces] = useState(PLACES)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    searchListings({ sort: 'popular', limit: 6, page: 1 }, { signal: controller.signal })
+      .then((res) => {
+        if (!res?.items?.length) return
+        setPlaces(
+          res.items.map((dto) => {
+            const m = mapCardDtoToListing(dto)
+            return {
+              id: m.id,
+              title: m.title,
+              address: m.address,
+              size: `${m.area} м²`,
+              type: m.tag,
+              typeIcon: m.icon,
+              price: formatPrice(m.price),
+              rating: (m.rating || 0).toFixed(1),
+              reviews: `${m.reviewsCount} отз.`,
+              img: m.img,
+            }
+          }),
+        )
+      })
+      .catch(() => {})
+    return () => controller.abort()
+  }, [])
+
   return (
     <section className="section pattern-bg" id="popular">
       <div className="container">
@@ -42,10 +76,10 @@ export function Popular({ liked, onLike }) {
             <h2>Популярные места для хранения</h2>
             <p>Помещения с лучшим рейтингом и отзывами арендаторов в Алматы.</p>
           </div>
-          <a href="#map" className="btn btn--outline">Смотреть все помещения <ArrowRight size={17} /></a>
+          <Link to="/search" className="btn btn--outline">Смотреть все помещения <ArrowRight size={17} /></Link>
         </header>
         <div className="grid grid--3">
-          {PLACES.map((p) => (
+          {places.map((p) => (
             <PlaceCard key={p.id} place={p} liked={liked.includes(p.id)} onLike={onLike} />
           ))}
         </div>

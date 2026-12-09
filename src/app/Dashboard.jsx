@@ -24,6 +24,10 @@ import LogoutModal from '../pages/LogoutModal'
 import { INITIAL_NOTIFICATIONS } from '../pages/notificationsData'
 import CreateListingPage from '../create/CreateListingPage'
 import ModerationDone from '../create/ModerationDone'
+import { hasAccessToken } from '../api/client'
+import {
+  addFavorite, fetchFavoriteIds, importGuestFavorites, loadGuestFavorites, removeFavorite, saveGuestFavorites,
+} from '../api/favorites'
 
 const sessionCache = new Map()
 export function forgetSession(phone) {
@@ -79,7 +83,7 @@ export default function Dashboard({ user, lang, onLang, onLogout, onUpdateUser }
   const cached = sessionCache.get(user.phone)
   const [notifications, setNotifications] = useState(cached?.notifications ?? (fresh ? [] : INITIAL_NOTIFICATIONS))
   const [ai, setAi] = useState({ open: false, text: undefined })
-  const [liked, setLiked] = useState(cached?.liked ?? (fresh ? [] : [1, 4, 2, 5, 7, 6]))
+  const [liked, setLiked] = useState(() => cached?.liked ?? loadGuestFavorites())
   const [rentals, setRentals] = useState(cached?.rentals ?? (fresh ? [] : INITIAL_RENTALS))
   const [myListings, setMyListings] = useState(cached?.myListings ?? (fresh ? [] : MY_LISTINGS))
   const [chats, setChats] = useState(cached?.chats ?? (fresh ? [WELCOME_CHAT] : INITIAL_CHATS))
@@ -87,11 +91,42 @@ export default function Dashboard({ user, lang, onLang, onLogout, onUpdateUser }
   const [logoutOpen, setLogoutOpen] = useState(false)
 
   useEffect(() => {
+    if (!hasAccessToken()) return
+    let active = true
+    importGuestFavorites()
+      .catch(() => null)
+      .then(() => fetchFavoriteIds())
+      .then((ids) => {
+        if (active && Array.isArray(ids)) setLiked(ids)
+      })
+      .catch(() => {})
+    return () => { active = false }
+  }, [user.phone])
+
+  useEffect(() => {
     sessionCache.set(user.phone, { notifications, liked, rentals, myListings, chats, settings })
   }, [user.phone, notifications, liked, rentals, myListings, chats, settings])
 
   const openAi = (text) => setAi({ open: true, text })
-  const toggleLike = useCallback((id) => setLiked((l) => (l.includes(id) ? l.filter((x) => x !== id) : [...l, id])), [])
+  const toggleLike = useCallback(
+    (id) => {
+      const wasLiked = liked.includes(id)
+      const next = wasLiked ? liked.filter((x) => x !== id) : [...liked, id]
+      setLiked(next)
+
+      if (!hasAccessToken()) {
+        saveGuestFavorites(next)
+        return
+      }
+
+      const req = wasLiked ? removeFavorite(id) : addFavorite(id)
+      req.catch(() => {
+        setLiked((prev) => (wasLiked ? (prev.includes(id) ? prev : [...prev, id]) : prev.filter((x) => x !== id)))
+        toast('Не удалось обновить избранное')
+      })
+    },
+    [liked, toast],
+  )
 
   const addRental = useCallback((data) => {
     const rental = {
