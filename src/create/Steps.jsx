@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   AlertTriangle, BrainCircuit, Check, ChevronDown, Rotate3d, Clock, Eye, Flame, GripVertical, Hand, Heart, Image as ImageIcon, Info, KeyRound,
   Lock, Mail, MapPin, MessageCircle, Pencil, Phone, Plus, Send, Star, Sun, Trash2, Upload, User, Video,
@@ -8,7 +8,8 @@ import useClickOutside from '../components/useClickOutside'
 import { formatPrice } from '../app/spaceFit'
 import { Model3DPanel, modelState, QualityBadge, usePhotoQuality } from './Model3D'
 import Storage3DModal from '../three/Storage3DModal'
-import { MODEL_INFO, suggestPrice } from '../ml/priceModel'
+import { estimatePrice } from '../api/pricing'
+import { districtLabelToCode } from '../search/mappers'
 import { isHeicFile, isImageFile, preparePhoto } from './photoUpload'
 import {
   ACCESS, AMENITIES, CHANNELS, digits, DISTRICTS, HOURS, MAX_PHOTOS, MAX_SIZE, MIN_PHOTOS, metaLine, previewTitle, TERMS, TYPES, typeOf,
@@ -96,9 +97,40 @@ export function Hint({ children }) {
   )
 }
 
+const PRICE_AMENITIES = new Set(['heat', 'h24', 'video', 'lift', 'security', 'power', 'dry', 'car'])
+
+/** «Применить» uses Sanzhar's server-side price model: POST /api/v1/price-estimates. */
+function usePriceEstimate(f) {
+  const [state, setState] = useState({ key: '', data: null, error: null })
+  const area = Number(String(f.area).replace(',', '.'))
+  const amen = f.amen.filter((a) => PRICE_AMENITIES.has(a))
+  const key = f.type && area > 0 ? JSON.stringify([f.type, area, amen, f.city, f.district]) : ''
+
+  useEffect(() => {
+    if (!key) return undefined
+    let active = true
+    const t = setTimeout(() => {
+      const district = f.city === 'Алматы' && f.district ? districtLabelToCode(`Алматы, ${f.district} район`) : undefined
+      estimatePrice({ type: f.type, area, amen, district })
+        .then((data) => active && setState({ key, data, error: null }))
+        .catch((err) => active && setState({ key, data: null, error: err?.status === 401 ? 'auth' : 'error' }))
+    }, 450)
+    return () => { active = false; clearTimeout(t) }
+  }, [key])
+
+  if (!key) return { status: 'empty' }
+  if (state.key !== key) return { status: 'loading', data: state.data }
+  return state.data ? { status: 'ready', data: state.data } : { status: 'error', error: state.error }
+}
+
 function PriceHint({ f, set }) {
-  const s = suggestPrice(f)
-  if (!s) return <p className="ml-hint ml-hint--muted"><BrainCircuit size={16} /> Укажите тип и площадь — ML-модель подскажет рыночную цену</p>
+  const est = usePriceEstimate(f)
+  if (est.status === 'empty') return <p className="ml-hint ml-hint--muted"><BrainCircuit size={16} /> Укажите тип и площадь — ML-модель подскажет рыночную цену</p>
+  if (est.status === 'error') {
+    return <p className="ml-hint ml-hint--muted"><BrainCircuit size={16} /> {est.error === 'auth' ? 'Войдите в аккаунт, чтобы получить рекомендацию цены' : 'Рекомендация цены сейчас недоступна'}</p>
+  }
+  const s = est.data
+  if (!s) return <p className="ml-hint ml-hint--muted"><BrainCircuit size={16} /> Считаем рыночную цену…</p>
   const cur = Number(digits(f.price))
   const diff = cur ? Math.round(((cur - s.price) / s.price) * 100) : null
   return (
@@ -107,7 +139,7 @@ function PriceHint({ f, set }) {
       <span>
         <b>Рекомендуемая цена: {formatPrice(s.price)} ₸ / мес</b>
         <small>
-          Обычно {formatPrice(s.low)}–{formatPrice(s.high)} ₸ для такого помещения · модель обучена на {MODEL_INFO.n} объявлениях
+          Обычно {formatPrice(s.low)}–{formatPrice(s.high)} ₸ для такого помещения{s.sampleSize ? ` · модель обучена на ${s.sampleSize} объявлениях` : ''}
           {diff !== null && Math.abs(diff) >= 10 && <em className={diff > 0 ? 'is-high' : 'is-low'}> · ваша цена {diff > 0 ? 'выше' : 'ниже'} на {Math.abs(diff)}%</em>}
         </small>
       </span>
@@ -275,32 +307,40 @@ export function PhotoTips() {
   )
 }
 
-export function StepPhotos({ f, setPhotos, errors }) {
+export function StepPhotos({ f, setPhotos, errors, uploadPhoto, deletePhoto }) {
   const inputRef = useRef(null)
   const replaceRef = useRef(null)
   const [over, setOver] = useState(false)
   const [dragId, setDragId] = useState(null)
   const pending = useRef(new Map())
-  const preparedUrls = useRef(new Map())
 
   usePhotoQuality(f.photos, setPhotos)
   const ok = f.photos.filter((p) => p.status === 'done' && p.url).length
   const counted = f.photos.filter((p) => p.status !== 'error').length
 
-  const upload = async (file, photo) => {
+  // HEIC → JPEG in the browser (existing step), then upload: the photo gets a permanent mediaId + URL.
+  const upload = async (file, photo, replaceMediaId = null) => {
     const task = { cancelled: false }
     pending.current.set(photo.id, task)
+    let localUrl = null
     try {
-      const result = await preparePhoto(file)
+      const prepared = await preparePhoto(file)
+      localUrl = prepared.url
+      if (task.cancelled) return
+      setPhotos((list) => list.map((p) => (p.id === photo.id ? { ...p, url: localUrl, progress: 60, processingLabel: 'Загружаем на сервер…' } : p)))
+      const name = (file.name || 'photo').replace(/\.(heic|heif)$/i, '.jpg')
+      const media = await uploadPhoto(prepared.blob, name, replaceMediaId)
       if (task.cancelled) {
-        URL.revokeObjectURL(result.url)
+        void deletePhoto(media.mediaId)
         return
       }
-      preparedUrls.current.set(photo.id, result.url)
-      setPhotos((list) => list.map((p) => (p.id === photo.id ? { ...p, ...result, progress: 100, status: 'done' } : p)))
+      setPhotos((list) => list.map((p) => (p.id === photo.id
+        ? { ...p, id: media.mediaId, mediaId: media.mediaId, url: media.url, progress: 100, status: 'done', quality: undefined, processingLabel: undefined }
+        : p)))
     } catch (error) {
-      if (!task.cancelled) setPhotos((list) => list.map((p) => (p.id === photo.id ? { ...p, status: 'error', error: error.message, progress: 0 } : p)))
+      if (!task.cancelled) setPhotos((list) => list.map((p) => (p.id === photo.id ? { ...p, url: null, status: 'error', error: error.message, progress: 0 } : p)))
     } finally {
+      if (localUrl) setTimeout(() => URL.revokeObjectURL(localUrl), 1000)
       pending.current.delete(photo.id)
     }
   }
@@ -308,9 +348,6 @@ export function StepPhotos({ f, setPhotos, errors }) {
   const discard = (id) => {
     const task = pending.current.get(id)
     if (task) task.cancelled = true
-    const url = preparedUrls.current.get(id) || f.photos.find((p) => p.id === id)?.url
-    if (url?.startsWith('blob:')) URL.revokeObjectURL(url)
-    preparedUrls.current.delete(id)
   }
 
   const toPhoto = (file) => {
@@ -330,15 +367,19 @@ export function StepPhotos({ f, setPhotos, errors }) {
   const replace = (file) => {
     const target = replaceRef.current?.dataset.id
     if (!file || !target || !isImageFile(file)) return
+    const old = f.photos.find((x) => x.id === target)
     discard(target)
     const p = toPhoto(file)
     setPhotos((list) => list.map((x) => (x.id === target ? p : x)))
-    if (p.status === 'uploading') void upload(file, p)
+    if (p.status === 'uploading') void upload(file, p, old?.mediaId || null)
+    else if (old?.mediaId) void deletePhoto(old.mediaId)
   }
 
   const remove = (id) => {
+    const photo = f.photos.find((p) => p.id === id)
     discard(id)
     setPhotos((list) => list.filter((p) => p.id !== id))
+    if (photo?.mediaId) void deletePhoto(photo.mediaId)
   }
 
   const move = (fromId, toId) => {
@@ -431,8 +472,8 @@ export function StepPhotos({ f, setPhotos, errors }) {
   )
 }
 
-export function StepModel({ f, set, errors }) {
-  return <Model3DPanel f={f} set={set} error={errors.model3d} />
+export function StepModel({ f, set, errors, prepare }) {
+  return <Model3DPanel f={f} set={set} error={errors.model3d} prepare={prepare} />
 }
 
 function Row({ label, children }) {

@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
-import { ArrowRight, Check, Clock, Eye, Image as ImageIcon, Info, Plus } from 'lucide-react'
+import { ArrowRight, Check, Clock, Eye, Image as ImageIcon, Info, Loader2, Plus } from 'lucide-react'
 import { CornerOrnament } from '../components/Ornament'
-import { useStore } from '../app/store'
+import { listingsApi as api } from '../api/listings'
+import { cardFromServer } from './listingApi'
 
 const REVIEW_MIN = 35
 
@@ -14,21 +15,31 @@ const fmtTime = (ts) => {
 export default function ModerationDone() {
   const { state } = useLocation()
   const navigate = useNavigate()
-  const { myListings } = useStore()
   const [now, setNow] = useState(Date.now())
-  const item = myListings.find((m) => m.id === state?.id)
+  const [item, setItem] = useState(undefined)
 
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 20000)
     return () => clearInterval(t)
   }, [])
 
-  if (!item) return <Navigate to="/profile?tab=listings" replace />
-  const left = Math.max(1, REVIEW_MIN - Math.floor((now - item.sentAt) / 60000))
+  useEffect(() => {
+    if (!state?.id) return
+    let active = true
+    api.getOwnerListing(state.id)
+      .then(({ listing }) => active && setItem(cardFromServer(listing)))
+      .catch(() => active && setItem(null))
+    return () => { active = false }
+  }, [state?.id])
+
+  if (!state?.id || item === null) return <Navigate to="/profile?tab=listings" replace />
+  if (!item) return <div className="page page--center pattern-bg"><p className="wizard__loading"><Loader2 size={20} className="spin" /> Загружаем…</p></div>
+  if (item.status === 'published') return <Navigate to={`/listing/${item.id}`} replace />
+  const left = Math.max(1, REVIEW_MIN - Math.floor((now - (item.sentAt || now)) / 60000))
 
   const stages = [
     { state: 'done', title: 'Черновик', sub: 'заполнено 4/4' },
-    { state: 'done', title: 'Проверка владельцем', sub: `сегодня, ${fmtTime(item.sentAt)}` },
+    { state: 'done', title: 'Проверка владельцем', sub: `сегодня, ${fmtTime(item.sentAt || now)}` },
     { state: 'current', title: 'На модерации', sub: '≈ 30–40 мин' },
     { state: 'todo', title: 'Опубликован', sub: 'появится в поиске' },
   ]

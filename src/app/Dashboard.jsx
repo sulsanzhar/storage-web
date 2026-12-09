@@ -24,6 +24,9 @@ import LogoutModal from '../pages/LogoutModal'
 import { INITIAL_NOTIFICATIONS } from '../pages/notificationsData'
 import CreateListingPage from '../create/CreateListingPage'
 import ModerationDone from '../create/ModerationDone'
+import { cardFromServer } from '../create/listingApi'
+import ModerationPage from '../pages/ModerationPage'
+import { currentRoleFromToken, listingsApi } from '../api/listings'
 import { hasAccessToken } from '../api/client'
 import {
   addFavorite, fetchFavoriteIds, importGuestFavorites, loadGuestFavorites, removeFavorite, saveGuestFavorites,
@@ -85,7 +88,9 @@ export default function Dashboard({ user, lang, onLang, onLogout, onUpdateUser }
   const [ai, setAi] = useState({ open: false, text: undefined })
   const [liked, setLiked] = useState(() => cached?.liked ?? loadGuestFavorites())
   const [rentals, setRentals] = useState(cached?.rentals ?? (fresh ? [] : INITIAL_RENTALS))
-  const [myListings, setMyListings] = useState(cached?.myListings ?? (fresh ? [] : MY_LISTINGS))
+  // With a JWT «Мои объявления» come from the API (Amirzhan); without one the demo data stays.
+  const [myListings, setMyListings] = useState(() => (hasAccessToken() ? [] : cached?.myListings ?? (fresh ? [] : MY_LISTINGS)))
+  const [myListingsReady, setMyListingsReady] = useState(!hasAccessToken())
   const [chats, setChats] = useState(cached?.chats ?? (fresh ? [WELCOME_CHAT] : INITIAL_CHATS))
   const [settings, setSettings] = useState(cached?.settings ?? {})
   const [logoutOpen, setLogoutOpen] = useState(false)
@@ -102,6 +107,21 @@ export default function Dashboard({ user, lang, onLang, onLogout, onUpdateUser }
       .catch(() => {})
     return () => { active = false }
   }, [user.phone])
+
+  const refreshMyListings = useCallback(async () => {
+    if (!hasAccessToken()) return
+    try {
+      const res = await listingsApi.getOwnerListings()
+      if (res?.listings) setMyListings(res.listings.map(cardFromServer))
+    } catch {
+    } finally {
+      setMyListingsReady(true)
+    }
+  }, [])
+
+  useEffect(() => {
+    refreshMyListings()
+  }, [refreshMyListings])
 
   useEffect(() => {
     sessionCache.set(user.phone, { notifications, liked, rentals, myListings, chats, settings })
@@ -153,9 +173,9 @@ export default function Dashboard({ user, lang, onLang, onLogout, onUpdateUser }
   const store = useMemo(
     () => ({
       user, updateUser: onUpdateUser, logout: requestLogout, deleteAccount, liked, toggleLike, rentals, addRental, updateRental,
-      myListings, setMyListings, chats, setChats, settings, updateSettings, notifications, setNotifications, notifUnread,
+      myListings, setMyListings, myListingsReady, refreshMyListings, chats, setChats, settings, updateSettings, notifications, setNotifications, notifUnread,
     }),
-    [user, onUpdateUser, requestLogout, deleteAccount, liked, toggleLike, rentals, addRental, updateRental, myListings, chats, settings, updateSettings, notifications, notifUnread],
+    [user, onUpdateUser, requestLogout, deleteAccount, liked, toggleLike, rentals, addRental, updateRental, myListings, myListingsReady, refreshMyListings, chats, settings, updateSettings, notifications, notifUnread],
   )
 
   return (
@@ -183,6 +203,7 @@ export default function Dashboard({ user, lang, onLang, onLogout, onUpdateUser }
         <Route path="/notifications" element={<NotificationsPage />} />
         <Route path="/create" element={<CreateRoute />} />
         <Route path="/create/done" element={<ModerationDone />} />
+        <Route path="/moderation" element={currentRoleFromToken() === 'ADMIN' ? <ModerationPage /> : <Navigate to="/" replace />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
       <Footer lang={lang} onLang={onLang} />

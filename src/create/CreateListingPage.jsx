@@ -1,13 +1,15 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { ArrowLeft, ArrowRight, Check, ChevronRight, Loader2, Save, Send } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, ArrowRight, Check, ChevronRight, Loader2, Save, Send } from 'lucide-react'
 import { CornerOrnament } from '../components/Ornament'
 import { useToast } from '../components/Toast'
 import { useStore } from '../app/store'
-import { nowTime } from '../pages/chatData'
+import { listingsApi as api } from '../api/listings'
+import { hasAccessToken } from '../api/client'
 import {
-  emptyForm, filled, firstStepWithErrors, metaLine, PRESETS, STEPS, step1Fields, step2Fields, validate,
+  emptyForm, filled, firstStepWithErrors, STEPS, step1Fields, step2Fields, validate,
 } from './listingForm'
+import { formFromServer, toPatch } from './listingApi'
 import { Hint, PhotoTips, Preview, StepBasics, StepContacts, StepModel, StepPhotos, StepReview } from './Steps'
 
 const HINTS = [
@@ -43,32 +45,59 @@ function Stepper({ step, maxStep, onGo }) {
 }
 
 export default function CreateListingPage() {
-  const { user, myListings, setMyListings, setNotifications } = useStore()
+  const { user } = useStore()
   const toast = useToast()
   const navigate = useNavigate()
   const [params] = useSearchParams()
   const editId = params.get('edit')
-  const draftParam = params.get('draft')
+  const sourceId = editId || params.get('draft')
 
-  const init = useMemo(() => {
-    const base = emptyForm(user)
-    const sourceId = editId || draftParam
-    const item = sourceId && myListings.find((m) => m.id === sourceId)
-    if (!item) return { form: base, id: null, step: 0 }
-    const form = { ...base, ...(item.form || PRESETS[item.id] || {}), confirm: false }
-    return { form, id: item.id, step: editId ? 0 : Math.min(firstStepWithErrors(form), item.step || 0) }
-  }, [editId, draftParam])
-
-  const [form, setForm] = useState(init.form)
-  const [step, setStep] = useState(init.step)
-  const [maxStep, setMaxStep] = useState(editId ? 3 : init.step)
+  const [loading, setLoading] = useState(!!sourceId)
+  const [form, setForm] = useState(() => emptyForm(user))
+  const [step, setStep] = useState(0)
+  const [maxStep, setMaxStep] = useState(0)
   const [errors, setErrors] = useState({})
-  const [draftId, setDraftId] = useState(init.id)
+  const [status, setStatus] = useState('draft')
   const [savedAt, setSavedAt] = useState(null)
+  const [saveError, setSaveError] = useState(null)
   const [now, setNow] = useState(Date.now())
   const [sending, setSending] = useState(false)
   const touched = useRef(false)
-  const isEdit = !!editId && !!init.id
+  const idRef = useRef(sourceId)
+  const formRef = useRef(form)
+  const stepRef = useRef(step)
+  const creating = useRef(null)
+  const saveChain = useRef(Promise.resolve())
+  const saveTimer = useRef(null)
+  const isEdit = !!editId
+  const locked = status === 'moderation'
+
+  useEffect(() => { formRef.current = form }, [form])
+  useEffect(() => { stepRef.current = step }, [step])
+
+  // Resume a draft (or open a listing for editing) from the server — survives reloads and devices.
+  useEffect(() => {
+    if (!sourceId) return
+    let active = true
+    api.getOwnerListing(sourceId)
+      .then(({ listing }) => {
+        if (!active) return
+        const f = formFromServer(listing, user)
+        const resumeStep = editId ? 0 : Math.min(listing.check?.firstStep ?? 0, listing.currentStep || 0)
+        setForm(f)
+        formRef.current = f
+        setStep(resumeStep)
+        setMaxStep(editId ? 3 : Math.max(resumeStep, listing.currentStep || 0))
+        setStatus(listing.status)
+      })
+      .catch((err) => {
+        if (!active) return
+        toast(err.status === 404 ? 'Объявление не найдено' : err.message)
+        navigate('/profile?tab=listings', { replace: true })
+      })
+      .finally(() => active && setLoading(false))
+    return () => { active = false }
+  }, [sourceId])
 
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 30000)
@@ -79,6 +108,37 @@ export default function CreateListingPage() {
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }, [step])
 
+  /** Creates the server draft once; later calls reuse it. Keeps the id in the URL for reloads. */
+  const ensureDraft = useCallback(async () => {
+    if (idRef.current) return idRef.current
+    if (!creating.current) {
+      creating.current = api.createListing(toPatch(formRef.current, stepRef.current)).then(({ listing }) => {
+        idRef.current = listing.id
+        setStatus(listing.status)
+        setSavedAt(Date.now())
+        window.history.replaceState(window.history.state, '', `/create?draft=${listing.id}`)
+        return listing.id
+      }).finally(() => { creating.current = null })
+    }
+    return creating.current
+  }, [])
+
+  /** Saves the latest form; calls are chained so PATCHes never overtake each other. */
+  const saveNow = useCallback(() => {
+    clearTimeout(saveTimer.current)
+    const run = async () => {
+      const id = await ensureDraft()
+      const { listing } = await api.updateListing(id, toPatch(formRef.current, stepRef.current))
+      setStatus(listing.status)
+      setSavedAt(Date.now())
+      setSaveError(null)
+      return listing
+    }
+    const p = saveChain.current.then(run, run)
+    saveChain.current = p.catch((err) => { setSaveError(err.message) })
+    return p
+  }, [ensureDraft])
+
   const set = (patch) => {
     touched.current = true
     setForm((f) => ({ ...f, ...patch }))
@@ -88,46 +148,46 @@ export default function CreateListingPage() {
       return n
     })
   }
-  const setPhotos = (fn) => {
+  const setPhotos = useCallback((fn) => {
     touched.current = true
     setForm((f) => ({ ...f, photos: typeof fn === 'function' ? fn(f.photos) : fn }))
     setErrors((e) => ({ ...e, photos: undefined }))
-  }
+  }, [])
 
-  const draftItem = (id) => {
-    const photos = form.photos.filter((p) => p.status === 'done')
-    return {
-      id,
-      status: 'draft',
-      title: form.title.trim() || 'Новое объявление без названия',
-      meta: `Последнее изменение: сегодня, ${nowTime()} · ${photos.length ? `${photos.length} фото` : 'фото не добавлены'}`,
-      img: photos[0]?.url || null,
-      step: Math.min(step, 3),
-      steps: 4,
-      next: STEPS[Math.min(step, 3)],
-      form: { ...form, photos: photos },
+  const uploadPhoto = useCallback(async (blob, name, replaceMediaId) => {
+    const listingId = await ensureDraft()
+    const res = await api.uploadMedia(blob, { scope: 'listing', listingId, replaceMediaId, name })
+    if (res.listingStatus) setStatus(res.listingStatus)
+    return res.media
+  }, [ensureDraft])
+
+  const deletePhoto = useCallback(async (mediaId) => {
+    try {
+      await api.deleteMedia(mediaId)
+    } catch (err) {
+      if (err.status !== 404) toast(`Не удалось удалить фото: ${err.message}`)
     }
-  }
+  }, [toast])
 
-  const saveDraft = () => {
-    if (isEdit) return null
-    const id = draftId || `d${Date.now()}`
-    const item = draftItem(id)
-    setMyListings((all) => (all.some((m) => m.id === id) ? all.map((m) => (m.id === id ? item : m)) : [item, ...all]))
-    setDraftId(id)
-    setSavedAt(Date.now())
-    return id
-  }
+  /** Used by the 3D panel: the server builds the model from what is saved, so flush first. */
+  const prepareForModel = useCallback(async () => {
+    const listing = await saveNow()
+    return listing.id
+  }, [saveNow])
 
+  // Autosave
   useEffect(() => {
-    if (isEdit || !touched.current) return
-    if (!form.title.trim() && !form.address.trim() && !form.type) return
-    const t = setTimeout(saveDraft, 1000)
-    return () => clearTimeout(t)
+    if (loading || locked || !touched.current) return
+    const f = form
+    if (!idRef.current && !f.title.trim() && !f.address.trim() && !f.type && !f.photos.length) return
+    clearTimeout(saveTimer.current)
+    saveTimer.current = setTimeout(() => { void saveNow() }, 800)
+    return () => clearTimeout(saveTimer.current)
   }, [form, step])
 
   const goTo = (s) => {
     setErrors({})
+    touched.current = true
     setStep(s)
   }
 
@@ -139,11 +199,12 @@ export default function CreateListingPage() {
       return
     }
     const n = step + 1
+    touched.current = true
     setStep(n)
     setMaxStep((m) => Math.max(m, n))
   }
 
-  const submit = () => {
+  const submit = async () => {
     const firstBad = firstStepWithErrors(form)
     if (firstBad < 3) {
       goTo(firstBad)
@@ -155,40 +216,42 @@ export default function CreateListingPage() {
     setErrors(e)
     if (Object.keys(e).length) return
     setSending(true)
-    setTimeout(() => {
-      const id = draftId || `l${Date.now()}`
-      const photos = form.photos.filter((p) => p.status === 'done')
-      const item = {
-        id,
-        status: 'moderation',
-        title: form.title.trim(),
-        meta: metaLine(form),
-        img: photos[0]?.url || null,
-        sentAt: Date.now(),
-        sentAgo: 'только что',
-        progress: 0.05,
-        has3d: !!form.model3d,
-        form: { ...form, photos, confirm: false },
+    try {
+      await saveNow()
+      const { listing } = await api.submitListing(idRef.current, true)
+      setStatus(listing.status)
+      navigate('/create/done', { replace: true, state: { id: listing.id } })
+    } catch (err) {
+      const d = err.details
+      if (d && typeof d.step === 'number') {
+        goTo(d.step)
+        setErrors(d.errors || {})
       }
-      setMyListings((all) => (all.some((m) => m.id === id) ? all.map((m) => (m.id === id ? item : m)) : [item, ...all]))
-      setNotifications((all) => [{
-        id: `nm${Date.now()}`, kind: 'moderation', cat: 'listings', day: 'today', time: nowTime(), unread: true,
-        title: `Объявление «${item.title}» отправлено на модерацию`,
-        text: 'Обычно проверка занимает 30–40 минут',
-        action: { label: 'Мои объявления', to: '/profile?tab=listings' },
-      }, ...all])
-      navigate('/create/done', { replace: true, state: { id } })
-    }, 900)
+      toast(err.message || 'Не удалось отправить на модерацию')
+    } finally {
+      setSending(false)
+    }
   }
 
-  const saveAndExit = () => {
-    if (isEdit) {
-      navigate('/profile?tab=listings')
-      return
+  const saveAndExit = async () => {
+    if (touched.current && !locked && (idRef.current || form.title.trim() || form.type || form.address.trim())) {
+      try {
+        await saveNow()
+        toast(isEdit ? 'Изменения сохранены — отправьте объявление на модерацию' : 'Черновик сохранён в «Моих объявлениях»')
+      } catch (err) {
+        toast(err.message)
+        return
+      }
     }
-    saveDraft()
-    toast('Черновик сохранён в «Моих объявлениях»')
     navigate('/profile?tab=listings')
+  }
+
+  if (loading) {
+    return (
+      <div className="page pattern-bg wizard">
+        <div className="container page__inner"><p className="wizard__loading"><Loader2 size={20} className="spin" /> Загружаем черновик…</p></div>
+      </div>
+    )
   }
 
   const counter = step === 0
@@ -208,12 +271,17 @@ export default function CreateListingPage() {
         <div className="wizard__head">
           <h1>{isEdit ? 'Редактирование объявления' : 'Добавление помещения'}</h1>
           <div className="wizard__save">
-            {isEdit
-              ? <span className="saved">После изменений объявление снова пройдёт модерацию</span>
-              : savedAt && <span className="saved"><Check size={15} /> Черновик сохранён · {ago(savedAt, now)}</span>}
-            <button className="btn btn--outline btn--sm" onClick={saveAndExit}><Save size={16} /> {isEdit ? 'Выйти без сохранения' : 'Сохранить черновик и выйти'}</button>
+            {saveError
+              ? <span className="saved saved--error"><AlertTriangle size={15} /> Не сохранено: {saveError}</span>
+              : isEdit && !savedAt
+                ? <span className="saved">После изменений объявление снова пройдёт модерацию</span>
+                : savedAt && <span className="saved"><Check size={15} /> Черновик сохранён · {ago(savedAt, now)}</span>}
+            <button className="btn btn--outline btn--sm" onClick={saveAndExit}><Save size={16} /> Сохранить и выйти</button>
           </div>
         </div>
+
+        {!hasAccessToken() && <div className="info-banner info-banner--left"><AlertTriangle size={19} /><div><b>Нужен вход через API</b><p>Черновики, фото и 3D сохраняются на сервере. Войдите в аккаунт заново, чтобы продолжить.</p></div></div>}
+        {locked && <div className="info-banner info-banner--left"><AlertTriangle size={19} /><div><b>Объявление на модерации</b><p>Редактирование станет доступно после проверки.</p></div></div>}
 
         <Stepper step={step} maxStep={maxStep} onGo={goTo} />
 
@@ -229,8 +297,8 @@ export default function CreateListingPage() {
         {step === 2 && (
           <div className="wizard__grid wizard__grid--photos">
             <div className="wizard__stack">
-              <StepPhotos f={form} setPhotos={setPhotos} errors={errors} />
-              <StepModel f={form} set={set} errors={errors} />
+              <StepPhotos f={form} setPhotos={setPhotos} errors={errors} uploadPhoto={uploadPhoto} deletePhoto={deletePhoto} />
+              <StepModel f={form} set={set} errors={errors} prepare={prepareForModel} />
             </div>
             <PhotoTips />
           </div>
@@ -243,11 +311,11 @@ export default function CreateListingPage() {
           <button className="btn btn--outline" disabled={step === 0} onClick={() => goTo(step - 1)}><ArrowLeft size={18} /> Назад</button>
           <div className="wbar__right">
             {counter && <span className="wbar__count">{counter}</span>}
-            {!isEdit && step < 3 && <button className="btn btn--outline" onClick={() => { saveDraft(); toast('Черновик сохранён') }}><Save size={18} /> <span>Сохранить черновик</span></button>}
+            {step < 3 && <button className="btn btn--outline" disabled={locked} onClick={() => { saveNow().then(() => toast('Черновик сохранён'), (err) => toast(err.message)) }}><Save size={18} /> <span>Сохранить черновик</span></button>}
             {step < 3 ? (
               <button className="btn btn--primary" onClick={next}>{NEXT_LABELS[step]} <ArrowRight size={18} /></button>
             ) : (
-              <button className="btn btn--primary" onClick={submit} disabled={sending || !form.confirm}>
+              <button className="btn btn--primary" onClick={submit} disabled={sending || locked || !form.confirm}>
                 {sending ? <><Loader2 size={18} className="spin" /> Отправляем…</> : <><Send size={18} /> Отправить на модерацию</>}
               </button>
             )}

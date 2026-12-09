@@ -17,6 +17,7 @@ import { createReview } from '../api/catalog'
 import { hasAccessToken } from '../api/client'
 import { fetchFavorites } from '../api/favorites'
 import { mapCardDtoToListing } from '../search/mappers'
+import { listingsApi } from '../api/listings'
 import ReviewModal from './ReviewModal'
 import {
   daysBetween, daysLabel, details, downloadReceipt, fmtDate, getListing, initialsOf, LISTING_STATUSES,
@@ -179,10 +180,11 @@ const STATUS_BADGE = {
   hidden: { cls: 'gray', Icon: Archive, label: 'Снят с публикации' },
 }
 
-function MyListingCard({ m, onUpdate, onDelete }) {
+function MyListingCard({ m, onUpdate, onAction, onDelete }) {
   const toast = useToast()
   const navigate = useNavigate()
   const tenantChat = { m5: 'c2' }[m.id]
+  const previewUrl = m.raw ? `/listing/${m.id}?preview=owner` : null
   const [showReq, setShowReq] = useState(false)
   const [showReason, setShowReason] = useState(true)
   const [confirm, setConfirm] = useState(false)
@@ -240,14 +242,15 @@ function MyListingCard({ m, onUpdate, onDelete }) {
           ) : <p className="req req--empty"><Inbox size={18} /> Новых заявок нет</p>}
           <div className="mcard__actions">
             <button className="btn btn--outline btn--sm" onClick={() => navigate(`/create?edit=${m.id}`)}><Pencil size={16} /> Редактировать</button>
-            <button className="btn btn--outline btn--sm" onClick={() => { onUpdate(m.id, { status: 'hidden' }); toast('Объявление снято с публикации') }}><Archive size={16} /> Снять с публикации</button>
+            <button className="btn btn--outline btn--sm" onClick={() => onAction(m, 'hide', 'Объявление снято с публикации')}><Archive size={16} /> Снять с публикации</button>
           </div>
         </>
       )}
 
       {m.status === 'hidden' && (
         <div className="mcard__actions">
-          <button className="btn btn--primary btn--sm" onClick={() => { onUpdate(m.id, { status: 'published' }); toast('Объявление снова опубликовано') }}><RotateCcw size={16} /> Опубликовать снова</button>
+          <button className="btn btn--primary btn--sm" onClick={() => onAction(m, 'publish', 'Объявление снова опубликовано')}><RotateCcw size={16} /> Опубликовать снова</button>
+          {previewUrl && <button className="btn btn--outline btn--sm" onClick={() => navigate(previewUrl)}><Eye size={16} /> Предпросмотр</button>}
         </div>
       )}
 
@@ -260,7 +263,7 @@ function MyListingCard({ m, onUpdate, onDelete }) {
           <span className="bar bar--amber"><i style={{ width: `${(m.sentAt ? Math.min(0.95, 0.05 + (Date.now() - m.sentAt) / 2100000) : m.progress) * 100}%` }} /></span>
           <p className="mcard__muted">Пока идёт проверка, редактирование недоступно</p>
           <div className="mcard__actions">
-            <button className="btn btn--outline btn--sm" onClick={() => toast('Превью: так объявление увидят арендаторы после проверки')}><Eye size={16} /> Смотреть превью</button>
+            <button className="btn btn--outline btn--sm" onClick={() => (previewUrl ? navigate(previewUrl) : toast('Превью: так объявление увидят арендаторы после проверки'))}><Eye size={16} /> Смотреть превью</button>
           </div>
         </>
       )}
@@ -268,9 +271,12 @@ function MyListingCard({ m, onUpdate, onDelete }) {
       {m.status === 'draft' && (
         <>
           <div className="mod mod--draft"><b>Заполнено {m.step} из {m.steps} шагов</b><small>Дальше: {m.next}</small></div>
+          {m.wasPublished && <p className="mcard__muted">Объявление изменено после публикации — отправьте его на модерацию повторно</p>}
+          {m.modelStale && <p className="mcard__muted"><AlertTriangle size={14} /> Фото или размеры изменились — обновите 3D-модель</p>}
           <span className="bar"><i style={{ width: `${(m.step / m.steps) * 100}%` }} /></span>
           <div className="mcard__actions">
             <button className="btn btn--primary btn--sm" onClick={() => navigate(`/create?draft=${m.id}`)}><Pencil size={16} /> Продолжить заполнение</button>
+            {previewUrl && m.step >= 2 && <button className="btn btn--outline btn--sm" onClick={() => navigate(previewUrl)}><Eye size={16} /> Предпросмотр</button>}
             <button className="btn btn--danger btn--sm" onClick={() => setConfirm(true)}><Trash2 size={16} /> Удалить черновик</button>
           </div>
         </>
@@ -279,7 +285,7 @@ function MyListingCard({ m, onUpdate, onDelete }) {
       {m.status === 'rented' && (
         <div className="tenant">
           <span className="avatar avatar--violet">{initialsOf(m.tenant)}</span>
-          <span><b>{m.tenant}</b><small>Арендует до {fmtDate(m.until)} · осталось {daysLabel(Math.max(0, daysBetween(todayIso(), m.until)))}</small></span>
+          <span><b>{m.tenant}</b><small>{m.until ? <>Арендует до {fmtDate(m.until)} · осталось {daysLabel(Math.max(0, daysBetween(todayIso(), m.until)))}</> : 'Аренда без даты окончания'}</small></span>
           <button className="btn btn--outline btn--sm" onClick={() => navigate(`/messages?chat=${tenantChat}`)}><MessageSquare size={16} /> Написать</button>
         </div>
       )}
@@ -293,8 +299,8 @@ function MyListingCard({ m, onUpdate, onDelete }) {
             </button>
             {showReason && (
               <>
-                <div className="reason__tags">{m.reasons.map((r) => <span key={r}>{r}</span>)}</div>
-                <p>{m.comment}</p>
+                {m.reasons.length > 0 && <div className="reason__tags">{m.reasons.map((r) => <span key={r}>{r}</span>)}</div>}
+                {m.comment && <p>{m.comment}</p>}
                 <small>{m.moderator}</small>
               </>
             )}
@@ -312,19 +318,47 @@ function MyListingCard({ m, onUpdate, onDelete }) {
         text={`«${m.title}» — ${m.status === 'draft' ? 'заполненные данные' : 'объявление, фото и статистика'} будут удалены без возможности восстановления.`}
         confirmLabel={m.status === 'draft' ? 'Удалить черновик' : 'Удалить объявление'}
         onCancel={() => setConfirm(false)}
-        onConfirm={() => { setConfirm(false); onDelete(m.id); toast(m.status === 'draft' ? 'Черновик удалён' : 'Объявление удалено') }}
+        onConfirm={() => { setConfirm(false); onDelete(m, m.status === 'draft' ? 'Черновик удалён' : 'Объявление удалено') }}
       />
     </article>
   )
 }
 
 function ListingsTab({ onAdd }) {
-  const { myListings: items, setMyListings: setItems } = useStore()
+  const { myListings: items, setMyListings: setItems, myListingsReady, refreshMyListings } = useStore()
+  const toast = useToast()
   const [filter, setFilter] = useState('all')
   const count = (id) => (id === 'all' ? items.length : items.filter((m) => m.status === id).length)
   const list = filter === 'all' ? items : items.filter((m) => m.status === filter)
+  // Requests are answered in Adylzhan's rentals module; here the card is only updated locally.
   const update = (id, patch) => setItems((all) => all.map((m) => (m.id === id ? { ...m, ...patch } : m)))
-  const remove = (id) => setItems((all) => all.filter((m) => m.id !== id))
+  // API listings (m.raw) go through Amirzhan's owner API; demo cards stay local.
+  const act = async (m, action, okText) => {
+    if (!m.raw) {
+      update(m.id, { status: action === 'hide' ? 'hidden' : 'published' })
+      toast(okText)
+      return
+    }
+    try {
+      await (action === 'hide' ? listingsApi.hideListing(m.id) : listingsApi.republishListing(m.id))
+      toast(okText)
+    } catch (err) {
+      toast(err.message)
+    }
+    refreshMyListings()
+  }
+  const remove = async (m, okText) => {
+    try {
+      if (m.raw) await listingsApi.deleteListing(m.id)
+      setItems((all) => all.filter((x) => x.id !== m.id))
+      toast(okText)
+    } catch (err) {
+      toast(err.message)
+      refreshMyListings()
+    }
+  }
+
+  if (!myListingsReady) return <p className="result__empty">Загружаем объявления…</p>
   const cols = [list.filter((_, i) => i % 2 === 0), list.filter((_, i) => i % 2 === 1)]
 
   if (!items.length) {
@@ -354,7 +388,7 @@ function ListingsTab({ onAdd }) {
         <div className="mgrid">
           {cols.map((col, i) => (
             <div key={i} className="mgrid__col">
-              {col.map((m) => <MyListingCard key={m.id} m={m} onUpdate={update} onDelete={remove} />)}
+              {col.map((m) => <MyListingCard key={m.id} m={m} onUpdate={update} onAction={act} onDelete={remove} />)}
             </div>
           ))}
         </div>
