@@ -16,6 +16,8 @@ import ConfirmModal from './ConfirmModal'
 import { createReview } from '../api/catalog'
 import { hasAccessToken } from '../api/client'
 import { fetchFavorites } from '../api/favorites'
+import { decideBooking, fetchMyRentals, fetchOwnerBookingRequests, fetchRentalReceipt, isUuid } from '../api/rentals'
+import place1 from '../assets/place-1.jpg'
 import { mapCardDtoToListing } from '../search/mappers'
 import ReviewModal from './ReviewModal'
 import {
@@ -29,13 +31,31 @@ const TABS = [
   { id: 'favorites', label: 'Избранное', Icon: () => <Heart size={18} /> },
 ]
 
-function RentalCard({ r, onMessage, onRate }) {
+function RentalCard({ r, onMessage, onRate, onDownload }) {
   const navigate = useNavigate()
-  const listing = getListing(r.listingId)
-  const d = details(listing)
-  const status = rentalStatus(r)
-  const total = daysBetween(r.start, r.end)
-  const left = Math.max(0, daysBetween(todayIso(), r.end))
+  const isRemote = Boolean(r.isRemote)
+  const listing = isRemote ? null : getListing(r.listingId)
+  const d = isRemote
+    ? {
+        id: r.listingId,
+        title: r.listingTitle,
+        img: r.listingCoverUrl || place1,
+        address: r.listingAddress,
+        owner: { short: r.ownerContact?.name || 'Владелец' },
+      }
+    : details(listing)
+
+  const status = isRemote
+    ? (r.completed ? 'done' : r.status === 'UPCOMING' ? 'upcoming' : 'active')
+    : rentalStatus(r)
+  const start = isRemote ? r.startDate : r.start
+  const end = isRemote ? r.endDate : r.end
+  const paid = isRemote ? r.paidAmount : r.paid
+  const code = isRemote ? r.accessCode : r.code
+  const rating = isRemote ? (r.review?.rating || 0) : r.rating
+
+  const total = Math.max(1, daysBetween(start, end))
+  const left = Math.max(0, daysBetween(todayIso(), end))
   const progress = status === 'active' ? 1 - left / total : 0
 
   return (
@@ -44,44 +64,44 @@ function RentalCard({ r, onMessage, onRate }) {
       <div className="rcard__body">
         <div className="rcard__badges">
           {status === 'active' && <span className="rstatus rstatus--active"><KeyRound size={13} /> Активная аренда</span>}
-          {status === 'upcoming' && <span className="rstatus rstatus--active"><Clock size={13} /> Начнётся {fmtDate(r.start)}</span>}
+          {status === 'upcoming' && <span className="rstatus rstatus--active"><Clock size={13} /> Начнётся {fmtDate(start)}</span>}
           {status === 'done' && <span className="rstatus"><CheckCheck size={13} /> Аренда завершена</span>}
-          <span className="rcard__no">№ {r.id}</span>
+          <span className="rcard__no">№ {String(r.id).slice(0, 8)}</span>
         </div>
         <h3><Link to={`/listing/${d.id}`}>{d.title}</Link></h3>
         <p className="rcard__addr"><MapPin size={15} /> {d.address} · <b>владелец {d.owner.short}</b></p>
 
         <div className="rcard__facts">
-          <div><small>Срок аренды</small><b>{status === 'done' ? `${fmtDate(r.start).slice(0, 5)} – ${fmtDate(r.end)}` : `до ${fmtDate(r.end)}`}</b></div>
-          <div><small>Оплачено</small><b>{formatPrice(r.paid)} ₸</b></div>
+          <div><small>Срок аренды</small><b>{status === 'done' ? `${fmtDate(start).slice(0, 5)} – ${fmtDate(end)}` : `до ${fmtDate(end)}`}</b></div>
+          <div><small>Оплачено</small><b>{formatPrice(paid)} ₸</b></div>
           {status !== 'done' && (
             <div className="rcard__left">
-              <small>{status === 'upcoming' ? 'Код доступа' : 'До окончания'} <span>{status === 'upcoming' ? r.code : daysLabel(left)}</span></small>
+              <small>{status === 'upcoming' ? 'Код доступа' : 'До окончания'} <span>{status === 'upcoming' ? code : daysLabel(left)}</span></small>
               {status === 'active' && <span className="bar"><i style={{ width: `${Math.max(4, progress * 100)}%` }} /></span>}
             </div>
           )}
         </div>
 
         {status === 'done' && (
-          <button className={`rate-banner ${r.rating ? 'is-done' : ''}`} onClick={() => !r.rating && onRate(r, 0)} disabled={!!r.rating}>
+          <button className={`rate-banner ${rating ? 'is-done' : ''}`} onClick={() => !rating && onRate(r, 0)} disabled={!!rating}>
             <span className="rate-banner__stars">
-              {[1, 2, 3, 4, 5].map((n) => <Star key={n} size={17} className={n <= r.rating ? 'is-on' : ''} />)}
+              {[1, 2, 3, 4, 5].map((n) => <Star key={n} size={17} className={n <= rating ? 'is-on' : ''} />)}
             </span>
-            {r.rating ? `Спасибо! Ваша оценка — ${r.rating} из 5` : 'Аренда завершена — оцените её, это поможет другим арендаторам'}
+            {rating ? `Спасибо! Ваша оценка — ${rating} из 5` : 'Аренда завершена — оцените её, это поможет другим арендаторам'}
           </button>
         )}
 
         <div className="rcard__actions">
           {status === 'done' ? (
             <>
-              {!r.rating && <button className="btn btn--primary btn--sm" onClick={() => onRate(r, 0)}><Star size={17} /> Оценить аренду</button>}
-              <button className="btn btn--outline btn--sm" onClick={() => downloadReceipt(r, listing)}><FileText size={17} /> Квитанция</button>
+              {!rating && <button className="btn btn--primary btn--sm" onClick={() => onRate(r, 0)}><Star size={17} /> Оценить аренду</button>}
+              <button className="btn btn--outline btn--sm" onClick={() => onDownload(r, listing)}><FileText size={17} /> Квитанция</button>
               <button className="btn btn--outline btn--sm" onClick={() => navigate(`/listing/${d.id}`)}><RotateCcw size={17} /> Арендовать снова</button>
             </>
           ) : (
             <>
-              <button className="btn btn--primary btn--sm" onClick={() => navigate(`/checkout/${d.id}?start=${r.end}&months=1`)}><RotateCcw size={17} /> Продлить аренду</button>
-              <button className="btn btn--outline btn--sm" onClick={() => downloadReceipt(r, listing)}><FileText size={17} /> Квитанция</button>
+              <button className="btn btn--primary btn--sm" onClick={() => navigate(`/checkout/${d.id}?start=${end}&months=1`)}><RotateCcw size={17} /> Продлить аренду</button>
+              <button className="btn btn--outline btn--sm" onClick={() => onDownload(r, listing)}><FileText size={17} /> Квитанция</button>
               <button className="btn btn--outline btn--sm" onClick={() => onMessage(r)}><MessageSquare size={17} /> Написать владельцу</button>
             </>
           )}
@@ -96,11 +116,45 @@ function RentalsTab() {
   const toast = useToast()
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
-  const [reviewing, setReviewing] = useState(() => rentals.find((r) => r.id === params.get('review') && !r.rating) || null)
-  const order = { upcoming: 0, active: 1, done: 2 }
-  const sorted = [...rentals].sort((a, b) => order[rentalStatus(a)] - order[rentalStatus(b)] || b.start.localeCompare(a.start))
+  const [remoteRentals, setRemoteRentals] = useState(null)
 
-  if (!rentals.length) {
+  useEffect(() => {
+    if (!hasAccessToken()) return
+    let active = true
+    fetchMyRentals()
+      .then((items) => {
+        if (active) setRemoteRentals(items.map((x) => ({ ...x, isRemote: true })))
+      })
+      .catch(() => {})
+    return () => { active = false }
+  }, [])
+
+  const source = remoteRentals || rentals
+  const [reviewing, setReviewing] = useState(() => source.find((r) => r.id === params.get('review') && !(r.review?.rating || r.rating)) || null)
+  const order = { upcoming: 0, active: 1, done: 2 }
+  const statusOf = (r) => (r.isRemote ? (r.completed ? 'done' : r.status === 'UPCOMING' ? 'upcoming' : 'active') : rentalStatus(r))
+  const startOf = (r) => (r.isRemote ? r.startDate : r.start)
+  const sorted = [...source].sort((a, b) => order[statusOf(a)] - order[statusOf(b)] || startOf(b).localeCompare(startOf(a)))
+
+  const handleDownload = async (r, listing) => {
+    if (r.isRemote) {
+      try {
+        const rec = await fetchRentalReceipt(r.id)
+        const url = URL.createObjectURL(new Blob([rec.textContent], { type: 'text/plain;charset=utf-8' }))
+        const a = document.createElement('a')
+        a.href = url
+        a.download = `kvitanciya-${rec.receiptNumber}.txt`
+        a.click()
+        setTimeout(() => URL.revokeObjectURL(url), 1000)
+      } catch {
+        toast('Не удалось скачать квитанцию')
+      }
+      return
+    }
+    downloadReceipt(r, listing)
+  }
+
+  if (!source.length) {
     return (
       <EmptyState
         icon={<Icon name="box" size={28} />}
@@ -114,28 +168,37 @@ function RentalsTab() {
   return (
     <div className="rlist">
       {sorted.map((r) => (
-        <RentalCard key={r.id} r={r} onMessage={(x) => navigate(`/messages?listing=${x.listingId}&booked=1`)} onRate={(rental) => setReviewing(rental)} />
+        <RentalCard
+          key={r.id}
+          r={r}
+          onMessage={(x) => navigate(`/messages?listing=${x.listingId}&booked=1`)}
+          onRate={(rental) => setReviewing(rental)}
+          onDownload={handleDownload}
+        />
       ))}
       <ReviewModal
         key={reviewing?.id}
         rental={reviewing}
         onClose={() => { setReviewing(null); if (params.get('review')) setParams({ tab: 'rentals' }, { replace: true }) }}
         onSubmit={async ({ stars, likes, text }) => {
-          const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(reviewing.id))
-          if (hasAccessToken() && isUuid) {
+          if (hasAccessToken() && isUuid(reviewing.id)) {
             try {
-              await createReview({
+              const created = await createReview({
                 rentalId: reviewing.id,
                 rating: stars,
                 tags: likes,
                 text: text?.trim() || undefined,
               })
+              if (remoteRentals) {
+                setRemoteRentals((all) => all.map((x) => (x.id === reviewing.id ? { ...x, review: { id: created.id, rating: stars }, canReview: false } : x)))
+              }
             } catch (err) {
               toast(err?.code === 'REVIEW_ALREADY_EXISTS' ? 'Отзыв по этой аренде уже оставлен' : 'Не удалось отправить отзыв на сервер')
               return
             }
+          } else {
+            updateRental(reviewing.id, { rating: stars })
           }
-          updateRental(reviewing.id, { rating: stars })
           setReviewing(null)
           toast('Спасибо! Отзыв опубликован на странице склада')
         }}
@@ -320,7 +383,28 @@ function MyListingCard({ m, onUpdate, onDelete }) {
 
 function ListingsTab({ onAdd }) {
   const { myListings: items, setMyListings: setItems } = useStore()
+  const toast = useToast()
   const [filter, setFilter] = useState('all')
+  const [serverRequests, setServerRequests] = useState([])
+
+  useEffect(() => {
+    if (!hasAccessToken()) return
+    let active = true
+    fetchOwnerBookingRequests()
+      .then((reqs) => { if (active) setServerRequests(reqs || []) })
+      .catch(() => {})
+    return () => { active = false }
+  }, [])
+
+  const handleServerDecision = async (req, approve) => {
+    try {
+      await decideBooking(req.id, approve ? 'APPROVE' : 'REJECT')
+      setServerRequests((all) => all.filter((x) => x.id !== req.id))
+      toast(approve ? `Заявка ${req.tenantName || 'арендатора'} принята` : `Заявка ${req.tenantName || 'арендатора'} отклонена`)
+    } catch {
+      toast('Не удалось обработать заявку')
+    }
+  }
   const count = (id) => (id === 'all' ? items.length : items.filter((m) => m.status === id).length)
   const list = filter === 'all' ? items : items.filter((m) => m.status === filter)
   const update = (id, patch) => setItems((all) => all.map((m) => (m.id === id ? { ...m, ...patch } : m)))
@@ -341,6 +425,33 @@ function ListingsTab({ onAdd }) {
 
   return (
     <>
+      {serverRequests.length > 0 && (
+        <div className="req" style={{ marginBottom: 16 }}>
+          <div className="req__head">
+            <Inbox size={20} />
+            <div>
+              <b>Входящие заявки на бронь (сервер): {serverRequests.length}</b>
+              <small>{serverRequests[0].listingTitle || 'Объект'} · {serverRequests[0].startDate} – {serverRequests[0].endDate}</small>
+            </div>
+          </div>
+          <ul className="req__list">
+            {serverRequests.map((q) => (
+              <li key={q.id}>
+                <span className="avatar avatar--xs">{initialsOf(q.tenantName || 'А Б')}</span>
+                <span><b>{q.tenantName || 'Арендатор'}</b><small>{q.listingTitle} · {q.startDate} ({q.months} мес.)</small></span>
+                {q.status === 'PENDING' ? (
+                  <>
+                    <button className="btn btn--primary btn--xs" onClick={() => handleServerDecision(q, true)}>Принять</button>
+                    <button className="btn btn--outline btn--xs" onClick={() => handleServerDecision(q, false)}>Отклонить</button>
+                  </>
+                ) : (
+                  <small>Ожидает оплаты</small>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       <div className="subtabs" role="tablist">
         {LISTING_STATUSES.map((s) => (
           <button key={s.id} role="tab" aria-selected={filter === s.id} className={filter === s.id ? 'is-active' : ''} onClick={() => setFilter(s.id)}>

@@ -1,13 +1,18 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, Check, CreditCard, FlaskConical, IdCard, Loader2, Lock, Phone, QrCode, User } from 'lucide-react'
 import Icon from '../components/Icon'
 import { CornerOrnament } from '../components/Ornament'
+import { useToast } from '../components/Toast'
 import { formatPrice } from '../app/spaceFit'
 import { useStore } from '../app/store'
+import { fetchListingDetail } from '../api/catalog'
+import { hasAccessToken } from '../api/client'
+import { createBooking, createQuote, isUuid, processPayment } from '../api/rentals'
 import { addMonths, details, fmtDate, getListing, monthsLabel, quote, TERMS, tomorrowIso } from './rentalData'
 import PaymentModal from './PaymentModal'
 import { cardOutcome, newOrderId, TEST_CARDS } from './paymentDemo'
+import place1 from '../assets/place-1.jpg'
 
 const METHODS = [
   { id: 'kaspi', title: 'Kaspi.kz', hint: 'Kaspi QR или перевод с Kaspi Gold', logos: ['K'] },
@@ -15,6 +20,13 @@ const METHODS = [
   { id: 'card', title: 'Банковская карта', hint: 'Visa, Mastercard любого банка РК', logos: ['V', 'M'] },
   { id: 'red', title: 'Kaspi Red', hint: 'Рассрочка 0-0-3 без переплат', logos: ['K'] },
 ]
+
+const METHOD_MAP = {
+  card: 'CARD_3DS',
+  kaspi: 'KASPI_QR',
+  halyk: 'HALYK_QR',
+  red: 'KASPI_RED',
+}
 
 export function Logo({ l }) {
   return <span className={`pay-logo pay-logo--${l}`}>{l}</span>
@@ -76,15 +88,69 @@ function validExp(v) {
   return m >= 1 && m <= 12 && (y > now.getFullYear() || (y === now.getFullYear() && m >= now.getMonth() + 1))
 }
 
+function normalizeRemoteListing(dto) {
+  const ownerName = dto.owner ? `${dto.owner.firstName} ${dto.owner.lastNameInitial || ''}`.trim() : 'Владелец'
+  return {
+    id: dto.id,
+    fullTitle: dto.title,
+    title: dto.title,
+    address: dto.address,
+    price: dto.priceMonthly,
+    img: dto.coverUrl || dto.photoUrls?.[0] || place1,
+    icon: 'box',
+    tag: dto.type || 'Хранилище',
+    minTermMonths: dto.minTermMonths || 1,
+    instantBooking: Boolean(dto.instantBooking),
+    owner: { short: ownerName, name: ownerName },
+  }
+}
+
 export default function CheckoutPage() {
   const { id } = useParams()
   const [params] = useSearchParams()
   const navigate = useNavigate()
+  const toast = useToast()
   const { user, addRental } = useStore()
 
-  const listing = getListing(id)
+  const [remoteListing, setRemoteListing] = useState(null)
+  const [loadingListing, setLoadingListing] = useState(() => isUuid(id))
+  const [serverQuote, setServerQuote] = useState(null)
+  const [bookingId, setBookingId] = useState(null)
+
+  const demoListing = !isUuid(id) ? getListing(id) : null
   const start = params.get('start') >= tomorrowIso() ? params.get('start') : tomorrowIso()
   const months = TERMS.some((t) => t.months === Number(params.get('months'))) ? Number(params.get('months')) : 3
+
+  useEffect(() => {
+    if (!isUuid(id)) {
+      setLoadingListing(false)
+      return
+    }
+    let alive = true
+    setLoadingListing(true)
+    fetchListingDetail(id)
+      .then((dto) => {
+        if (alive) setRemoteListing(normalizeRemoteListing(dto))
+      })
+      .catch(() => {
+        if (alive) setRemoteListing(null)
+      })
+      .finally(() => {
+        if (alive) setLoadingListing(false)
+      })
+    return () => { alive = false }
+  }, [id])
+
+  useEffect(() => {
+    if (!isUuid(id)) return
+    let alive = true
+    createQuote({ listingId: id, startDate: start, months })
+      .then((q) => {
+        if (alive) setServerQuote(q)
+      })
+      .catch(() => {})
+    return () => { alive = false }
+  }, [id, start, months])
 
   const [first, last] = user.name.split(' ')
   const [form, setForm] = useState({
@@ -105,10 +171,27 @@ export default function CheckoutPage() {
   const [payment, setPayment] = useState(null)
   const methodsRef = useRef(null)
 
-  if (!listing) return <Navigate to="/search" replace />
-  const d = details(listing)
-  const q = quote(d.price, months)
-  const end = addMonths(start, months)
+  if (loadingListing) {
+    return (
+      <div className="page page--center pattern-bg">
+        <div className="container page__inner"><p><Loader2 size={20} className="spin" /> Загружаем объект…</p></div>
+      </div>
+    )
+  }
+
+  const d = remoteListing || (demoListing ? details(demoListing) : null)
+  if (!d) return <Navigate to="/search" replace />
+
+  const q = serverQuote
+    ? {
+        base: serverQuote.baseAmount,
+        rate: serverQuote.discountRate,
+        discount: serverQuote.discountAmount,
+        fee: serverQuote.fee,
+        total: serverQuote.totalAmount,
+      }
+    : quote(d.price, months)
+  const end = serverQuote?.endDate || addMonths(start, months)
   const brand = cardBrand(form.card)
   const set = (patch) => {
     setForm((f) => ({ ...f, ...patch }))
@@ -135,22 +218,77 @@ export default function CheckoutPage() {
     return !Object.keys(e).length
   }
 
-  const complete = () => {
-    const method = form.method === 'card'
+  const complete = async (overrideBookingId) => {
+    const activeBookingId = overrideBookingId || bookingId
+    const methodMask = form.method === 'card'
       ? `${brand?.short || 'Карта'} •• ${digits(form.card).slice(-4)}`
       : METHODS.find((m) => m.id === form.method).title
-    const rental = addRental({ listingId: d.id, start, end, paid: q.total, method, months })
+
+    if (hasAccessToken() && isUuid(id) && activeBookingId) {
+      try {
+        const res = await processPayment({
+          bookingId: activeBookingId,
+          method: METHOD_MAP[form.method] || 'CARD_3DS',
+          action: 'confirm',
+          idempotencyKey: `pay_${activeBookingId}_${form.method}`,
+          cardMask: form.method === 'card' ? methodMask : undefined,
+          testToken: form.method === 'card' ? `tok_${cardOutcome(digits(form.card))}` : undefined,
+          outcome: form.method === 'card' ? cardOutcome(digits(form.card)) : 'success',
+        })
+        navigate(`/checkout/${d.id}/success`, { replace: true, state: { rentalId: res.rentalId } })
+        return
+      } catch (err) {
+        toast(err?.message || 'Ошибка подтверждения оплаты')
+        setPaying(false)
+        setPayment(null)
+        return
+      }
+    }
+
+    const rental = addRental({ listingId: d.id, start, end, paid: q.total, method: methodMask, months })
     navigate(`/checkout/${d.id}/success`, { replace: true, state: { rentalId: rental.id } })
   }
 
-  const pay = (e) => {
+  const pay = async (e) => {
     e.preventDefault()
     if (!validate()) return
+
+    let createdBookingId = bookingId
+    if (hasAccessToken() && isUuid(id) && !createdBookingId) {
+      setPaying(true)
+      try {
+        const booking = await createBooking({
+          listingId: id,
+          startDate: start,
+          months,
+          agreeToContract: form.agree,
+          savePaymentMethod: form.save,
+          autoRenew: form.auto,
+          tenantFullName: form.fio,
+          tenantIin: digits(form.iin),
+          tenantPhone: form.phone,
+        })
+        createdBookingId = booking.id
+        setBookingId(booking.id)
+        if (booking.status === 'PENDING') {
+          setPaying(false)
+          toast('Заявка отправлена владельцу. После одобрения откроется оплата.')
+          navigate('/profile?tab=rentals', { replace: true })
+          return
+        }
+      } catch (err) {
+        setPaying(false)
+        toast(err?.message || 'Не удалось создать бронь')
+        return
+      }
+    }
+
     if (form.method === 'red') {
       setPaying(true)
-      setTimeout(complete, 1300)
+      setTimeout(() => complete(createdBookingId), 1300)
       return
     }
+    setPaying(false)
     setPayment({
       method: form.method,
       amount: q.total,
@@ -303,7 +441,7 @@ export default function CheckoutPage() {
               <div><dt>Период</dt><dd>{fmtDate(start)} – {fmtDate(end)}</dd></div>
               <div><dt>Срок</dt><dd>{monthsLabel(months)}</dd></div>
               <div><dt>{formatPrice(d.price)} ₸ × {months}</dt><dd>{formatPrice(q.base)} ₸</dd></div>
-              {q.discount > 0 && <div><dt>Скидка {q.rate * 100}%</dt><dd className="text-green">−{formatPrice(q.discount)} ₸</dd></div>}
+              {q.discount > 0 && <div><dt>Скидка {Math.round(q.rate * 100)}%</dt><dd className="text-green">−{formatPrice(q.discount)} ₸</dd></div>}
               <div><dt>Сервисный сбор</dt><dd>0 ₸</dd></div>
             </dl>
             <div className="order__total"><span>К оплате</span><strong>{formatPrice(q.total)} ₸</strong></div>
@@ -315,7 +453,7 @@ export default function CheckoutPage() {
           </aside>
         </div>
       </form>
-      {payment && <PaymentModal payment={payment} onSuccess={complete} onClose={() => setPayment(null)} onOtherMethod={otherMethod} />}
+      {payment && <PaymentModal payment={payment} onSuccess={() => complete(bookingId)} onClose={() => setPayment(null)} onOtherMethod={otherMethod} />}
     </div>
   )
 }

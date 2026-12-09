@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import {
   AlertTriangle, Bell, Camera, Check, ChevronDown, CreditCard, Eye, EyeOff, Info, Landmark, Lock, LogOut, Mail, MapPin,
@@ -10,6 +10,8 @@ import { useStore } from '../app/store'
 import ProfileShell from './ProfileShell'
 import ConfirmModal from './ConfirmModal'
 import { Logo } from './CheckoutPage'
+import { hasAccessToken } from '../api/client'
+import { addPayoutMethod, deletePayoutMethod, fetchOwnerPayouts, fetchPayoutMethods, setDefaultPayoutMethod } from '../api/rentals'
 import { fmtDate, rentalStatus } from './rentalData'
 
 const TABS = [
@@ -356,6 +358,16 @@ function formatIban(v) {
 }
 
 function PayoutsTab() {
+  const [serverMethods, setServerMethods] = useState([])
+  const [serverPayouts, setServerPayouts] = useState([])
+
+  useEffect(() => {
+    if (!hasAccessToken()) return
+    let active = true
+    fetchPayoutMethods().then((m) => { if (active) setServerMethods(m || []) }).catch(() => {})
+    fetchOwnerPayouts().then((rows) => { if (active) setServerPayouts(rows || []) }).catch(() => {})
+    return () => { active = false }
+  }, [])
   const { user, settings, updateSettings } = useStore()
   const toast = useToast()
   const [first, last = ''] = user.name.split(' ')
@@ -400,6 +412,21 @@ function PayoutsTab() {
     }
     setErrors(e)
     if (Object.keys(e).length) return
+    if (hasAccessToken() && (p.method === 'iban' || ibanFilled)) {
+      addPayoutMethod({
+        iban: p.iban.replace(/\s+/g, ''),
+        bankName: p.bank,
+        recipientName: p.recipient,
+        isDefault: true,
+      })
+        .then((created) => {
+          setServerMethods((all) => [created, ...all.map((x) => ({ ...x, isDefault: false }))])
+          updateSettings({ payouts: p })
+          toast('Реквизиты сохранены на сервере')
+        })
+        .catch((err) => toast(err?.message || 'Не удалось сохранить IBAN'))
+      return
+    }
     updateSettings({ payouts: p })
     toast('Реквизиты сохранены')
   }
@@ -482,6 +509,51 @@ function PayoutsTab() {
             </div>
             <Field label="Получатель (ФИО или название ИП)" error={errors.recipient}><span className={`input ${errors.recipient ? 'is-error' : ''}`}><input value={p.recipient} onChange={(e) => set({ recipient: e.target.value })} /></span></Field>
           </div>
+{serverMethods.length > 0 && (
+            <div style={{ marginTop: 14 }}>
+              <h3 className="panel__h3">Сохранённые IBAN-счета</h3>
+              <ul className="bank-cards">
+                {serverMethods.map((m) => (
+                  <li key={m.id}>
+                    <Landmark size={18} />
+                    <span>
+                      <b>{m.bankName} · {m.iban} {m.isDefault ? <span className="main-pill">Основной</span> : (
+                        <button type="button" className="link-blue link-blue--sm" onClick={() => {
+                          setDefaultPayoutMethod(m.id).then(() => {
+                            setServerMethods((all) => all.map((x) => ({ ...x, isDefault: x.id === m.id })))
+                            toast('Основной счёт обновлён')
+                          }).catch(() => toast('Ошибка обновления'))
+                        }}>Сделать основным</button>
+                      )}</b>
+                      <small>{m.recipientName}</small>
+                    </span>
+                    <button type="button" className="icon-btn" aria-label="Удалить IBAN" onClick={() => {
+                      deletePayoutMethod(m.id).then(() => {
+                        setServerMethods((all) => all.filter((x) => x.id !== m.id))
+                        toast('Счёт удалён')
+                      }).catch(() => toast('Ошибка удаления'))
+                    }}><Trash2 size={17} /></button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {serverPayouts.length > 0 && (
+            <div style={{ marginTop: 14 }}>
+              <h3 className="panel__h3">История удержаний и выплат</h3>
+              <ul className="bank-cards">
+                {serverPayouts.map((po) => (
+                  <li key={po.id}>
+                    <Wallet size={18} />
+                    <span>
+                      <b>{po.netAmount} ₸ · {po.status === 'PAID_OUT' ? 'Выплачено' : 'Удержано до заселения'}</b>
+                      <small>Аренда #{String(po.rentalId).slice(0, 8)}</small>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           <div className="panel__foot">
             <button className="btn btn--outline" disabled={!dirty} onClick={() => { setP(saved); setErrors({}) }}>Отменить</button>
             <button className="btn btn--primary" disabled={!dirty} onClick={save}><Check size={18} /> Сохранить изменения</button>
