@@ -15,15 +15,15 @@ function unreadLabel(n) {
 }
 
 export default function NotificationsPage() {
-  const { notifications, setNotifications } = useStore()
+  const { notifications, notifUnread, markNotificationRead, markAllNotificationsRead } = useStore()
   const navigate = useNavigate()
   const [tab, setTab] = useState('all')
-  const unread = notifications.filter((n) => n.unread).length
+  const unread = notifUnread
   const list = filterNotifs(notifications, tab)
 
-  const read = (id) => setNotifications((all) => all.map((n) => (n.id === id ? { ...n, unread: false } : n)))
+  const read = (id) => markNotificationRead(id)
   const act = (n) => {
-    read(n.id)
+    if (n.unread) read(n.id)
     navigate(n.action.to)
   }
 
@@ -36,7 +36,7 @@ export default function NotificationsPage() {
         </div>
         <div className="row-gap">
           <Link to="/settings?tab=notifications" className="btn btn--outline"><Settings size={18} /> Настроить уведомления</Link>
-          <button className="btn btn--soft" disabled={!unread} onClick={() => setNotifications((all) => all.map((n) => ({ ...n, unread: false })))}>
+          <button className="btn btn--soft" disabled={!unread} onClick={() => markAllNotificationsRead()}>
             <CheckCheck size={18} /> Отметить все прочитанными
           </button>
         </div>

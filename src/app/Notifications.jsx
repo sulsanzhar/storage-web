@@ -11,10 +11,10 @@ const PANEL_TABS = [
   { id: 'messages', label: 'Сообщения' },
 ]
 
-export default function Notifications({ items, setItems, onClose }) {
+export default function Notifications({ items, unreadCount, onRead, onReadAll, onClose }) {
   const [tab, setTab] = useState('all')
   const navigate = useNavigate()
-  const unread = items.filter((n) => n.unread).length
+  const unread = typeof unreadCount === 'number' ? unreadCount : items.filter((n) => n.unread).length
   const list = filterNotifs(items, tab)
 
   const go = (to) => {
@@ -22,7 +22,7 @@ export default function Notifications({ items, setItems, onClose }) {
     navigate(to)
   }
   const open = (n) => {
-    setItems((all) => all.map((x) => (x.id === n.id ? { ...x, unread: false } : x)))
+    if (n.unread) onRead?.(n.id)
     if (n.action) go(n.action.to)
   }
 
@@ -31,7 +31,7 @@ export default function Notifications({ items, setItems, onClose }) {
       <div className="notif__head">
         <h3>Уведомления</h3>
         {unread > 0 && <span className="notif__new">{unread} {unread === 1 ? 'новое' : 'новых'}</span>}
-        <button className="notif__read" onClick={() => setItems((all) => all.map((n) => ({ ...n, unread: false })))} disabled={!unread}>
+        <button className="notif__read" onClick={() => onReadAll?.()} disabled={!unread}>
           Прочитать все
         </button>
         <button className="notif__gear" aria-label="Настройки уведомлений" onClick={() => go('/settings?tab=notifications')}>
@@ -51,14 +51,16 @@ export default function Notifications({ items, setItems, onClose }) {
       <ul className="notif__list">
         {list.length === 0 && <li className="notif__empty">Здесь пока пусто</li>}
         {list.map((n) => (
-          <li key={n.id} className={`nitem ${n.unread ? 'is-unread' : ''}`}>
+          <li key={n.id} className={`nitem ${n.unread ? 'is-unread' : ''}`} onClick={() => n.unread && onRead?.(n.id)}>
             <NotifIcon kind={n.kind} />
             <div className="nitem__body">
               <p className="nitem__title">{n.title}</p>
               <p className="nitem__meta">{n.text}</p>
               {n.action && (
                 <div className="nitem__actions">
-                  <button className={`btn btn--xs ${n.action.primary ? 'btn--primary' : 'btn--outline'}`} onClick={() => open(n)}>{n.action.label}</button>
+                  <button className={`btn btn--xs ${n.action.primary ? 'btn--primary' : 'btn--outline'}`} onClick={(e) => { e.stopPropagation(); open(n) }}>
+                    {n.action.label}
+                  </button>
                 </div>
               )}
               <p className="nitem__time">{n.time}</p>

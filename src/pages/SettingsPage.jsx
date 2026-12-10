@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import {
-  AlertTriangle, Bell, Camera, Check, ChevronDown, CreditCard, Eye, EyeOff, Info, Landmark, Lock, LogOut, Mail, MapPin,
+  AlertTriangle, Bell, Camera, Check, ChevronDown, CreditCard, Eye, EyeOff, Info, Landmark, Loader2, Lock, LogOut, Mail, MapPin,
   Monitor, Plus, Send, Smartphone, Trash2, Upload, User, Wallet, X,
 } from 'lucide-react'
 import Avatar from '../components/Avatar'
@@ -13,6 +13,18 @@ import { Logo } from './CheckoutPage'
 import { hasAccessToken } from '../api/client'
 import { addPayoutMethod, deletePayoutMethod, fetchOwnerPayouts, fetchPayoutMethods, setDefaultPayoutMethod } from '../api/rentals'
 import { fmtDate, rentalStatus } from './rentalData'
+import {
+  changePassword,
+  confirmPhoneChange,
+  deleteAvatar,
+  fetchSessions,
+  requestPhoneChange,
+  revokeOtherSessions,
+  revokeSession,
+  updateMe,
+  uploadAvatar,
+} from '../api/auth'
+import { saveNotificationSettings } from '../api/notifications'
 
 const TABS = [
   { id: 'personal', label: 'Личные данные', Icon: User },
@@ -24,6 +36,15 @@ const TABS = [
 const CITIES = ['Алматы', 'Астана', 'Шымкент', 'Караганда', 'Актобе', 'Атырау', 'Павлодар', 'Усть-Каменогорск']
 const BANKS = ['Kaspi Bank', 'Halyk Bank', 'Freedom Bank', 'ForteBank', 'Jusan Bank', 'Bank CenterCredit', 'Bereke Bank']
 const digits = (v) => v.replace(/\D/g, '')
+
+function formatSessionMeta(s) {
+  const dt = s.lastActiveAt || s.createdAt
+  const d = dt ? new Date(dt) : null
+  const when = d
+    ? `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}.${d.getFullYear()}, ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+    : ''
+  return [s.browser, s.ipAddress, when ? `активность ${when}` : null].filter(Boolean).join(' · ')
+}
 
 function Toggle({ checked, onChange, label }) {
   return (
@@ -48,38 +69,123 @@ function PersonalTab() {
   const { user, updateUser, rentals, myListings, deleteAccount } = useStore()
   const toast = useToast()
   const fileRef = useRef(null)
-  const [first0, last0 = ''] = user.name.split(' ')
-  const initial = { first: first0, last: last0, phone: user.phone, email: user.email || 'daniyar.s@mail.kz', city: user.city || 'Алматы' }
+  const [first0, ...rest0] = (user.name || '').split(' ')
+  const last0 = rest0.join(' ')
+  const initial = useMemo(
+    () => ({ first: user.firstName || first0 || '', last: user.lastName || last0 || '', phone: user.phone || '', email: user.email || '', city: user.city || 'Алматы' }),
+    [user.firstName, user.lastName, first0, last0, user.phone, user.email, user.city],
+  )
   const [form, setForm] = useState(initial)
   const [errors, setErrors] = useState({})
+  const [saving, setSaving] = useState(false)
   const [editPhone, setEditPhone] = useState(false)
+  const [phoneStep, setPhoneStep] = useState('idle')
+  const [phoneCode, setPhoneCode] = useState('')
+  const [phoneDemoCode, setPhoneDemoCode] = useState('')
+  const [phoneBusy, setPhoneBusy] = useState(false)
   const [cityOpen, setCityOpen] = useState(false)
   const [del, setDel] = useState(false)
   const [confirmText, setConfirmText] = useState('')
 
-  const dirty = JSON.stringify(form) !== JSON.stringify(initial)
+  useEffect(() => {
+    setForm(initial)
+  }, [initial])
+
+  const profileDirty =
+    form.first !== initial.first ||
+    form.last !== initial.last ||
+    form.email !== initial.email ||
+    form.city !== initial.city
   const set = (patch) => { setForm((f) => ({ ...f, ...patch })); setErrors({}) }
 
-  const uploadPhoto = (file) => {
+  const onUploadPhoto = async (file) => {
     if (!file) return
     if (!/image\/(jpeg|png)/.test(file.type)) return toast('Нужен файл JPG или PNG')
     if (file.size > 5 * 1024 * 1024) return toast('Фото больше 5 МБ')
-    const reader = new FileReader()
-    reader.onload = () => { updateUser({ photo: reader.result }); toast('Фото профиля обновлено') }
-    reader.readAsDataURL(file)
+    try {
+      const updated = await uploadAvatar(file)
+      updateUser(updated)
+      toast('Фото профиля обновлено')
+    } catch (err) {
+      toast(err.message || 'Не удалось загрузить фото')
+    }
   }
 
-  const save = () => {
+  const onRemovePhoto = async () => {
+    try {
+      const updated = await deleteAvatar()
+      updateUser(updated)
+      toast('Фото удалено')
+    } catch (err) {
+      toast(err.message || 'Не удалось удалить фото')
+    }
+  }
+
+  const onRequestPhoneSms = async () => {
+    if (digits(form.phone).length < 11) {
+      setErrors({ phone: 'Введите номер полностью' })
+      return
+    }
+    setPhoneBusy(true)
+    setErrors({})
+    try {
+      const res = await requestPhoneChange(form.phone)
+      setPhoneDemoCode(res.demoCode || '')
+      setPhoneCode('')
+      setPhoneStep('code')
+      toast('Код подтверждения отправлен по SMS')
+    } catch (err) {
+      setErrors({ phone: err.message || 'Не удалось отправить SMS' })
+    } finally {
+      setPhoneBusy(false)
+    }
+  }
+
+  const onConfirmPhoneSms = async () => {
+    if (digits(phoneCode).length !== 4) {
+      setErrors({ phone: 'Введите 4 цифры из SMS' })
+      return
+    }
+    setPhoneBusy(true)
+    setErrors({})
+    try {
+      const updated = await confirmPhoneChange(form.phone, phoneCode)
+      updateUser(updated)
+      setEditPhone(false)
+      setPhoneStep('idle')
+      setPhoneCode('')
+      setPhoneDemoCode('')
+      toast('Номер телефона подтверждён и обновлён')
+    } catch (err) {
+      setErrors({ phone: err.message || 'Неверный код' })
+    } finally {
+      setPhoneBusy(false)
+    }
+  }
+
+  const save = async () => {
     const e = {}
     if (!form.first.trim()) e.first = 'Укажите имя'
     if (!form.last.trim()) e.last = 'Укажите фамилию'
-    if (digits(form.phone).length < 11) e.phone = 'Введите номер полностью'
-    if (!/^\S+@\S+\.\S+$/.test(form.email)) e.email = 'Проверьте email'
+    if (form.email && !/^\S+@\S+\.\S+$/.test(form.email)) e.email = 'Проверьте email'
     setErrors(e)
     if (Object.keys(e).length) return
-    updateUser({ name: `${form.first.trim()} ${form.last.trim()}`, phone: form.phone, email: form.email, city: form.city })
-    setEditPhone(false)
-    toast('Изменения сохранены')
+
+    setSaving(true)
+    try {
+      const updated = await updateMe({
+        firstName: form.first.trim(),
+        lastName: form.last.trim(),
+        email: form.email.trim(),
+        city: form.city,
+      })
+      updateUser(updated)
+      toast('Изменения сохранены')
+    } catch (err) {
+      toast(err.message || 'Не удалось сохранить изменения')
+    } finally {
+      setSaving(false)
+    }
   }
 
   const active = rentals.filter((r) => rentalStatus(r) !== 'done')
@@ -97,10 +203,10 @@ function PersonalTab() {
           </div>
           <div className="photo-card__actions">
             <button className="btn btn--soft btn--sm" onClick={() => fileRef.current.click()}><Upload size={16} /> Загрузить фото</button>
-            <button className="btn btn--outline btn--sm" disabled={!user.photo} onClick={() => { updateUser({ photo: null }); toast('Фото удалено') }}>Удалить</button>
+            <button className="btn btn--outline btn--sm" disabled={!user.photo} onClick={onRemovePhoto}>Удалить</button>
           </div>
           <p>JPG или PNG, до 5 МБ. Фото видят владельцы и арендаторы в чате.</p>
-          <input ref={fileRef} type="file" accept="image/png,image/jpeg" hidden onChange={(e) => { uploadPhoto(e.target.files[0]); e.target.value = '' }} />
+          <input ref={fileRef} type="file" accept="image/png,image/jpeg" hidden onChange={(e) => { onUploadPhoto(e.target.files[0]); e.target.value = '' }} />
         </section>
 
         <section className="panel">
@@ -112,12 +218,46 @@ function PersonalTab() {
           <div className="form-grid">
             <Field label="Номер телефона" error={errors.phone}>
               <span className={`input ${errors.phone ? 'is-error' : ''}`}>
-                <input value={form.phone} readOnly={!editPhone} onChange={(e) => set({ phone: e.target.value })} inputMode="tel" />
-                {!editPhone && form.phone === user.phone && <span className="sms-ok"><Check size={12} strokeWidth={3} /> Подтверждён по SMS</span>}
-                {editPhone && <span className="sms-pending">Подтвердим по SMS после сохранения</span>}
-                <button type="button" className="link-blue" onClick={() => setEditPhone(!editPhone)}>{editPhone ? 'Отмена' : 'Изменить'}</button>
+                <input value={form.phone} readOnly={!editPhone || phoneStep === 'code'} onChange={(e) => set({ phone: e.target.value })} inputMode="tel" />
+                {!editPhone && form.phone === user.phone && user.phoneVerified && <span className="sms-ok"><Check size={12} strokeWidth={3} /> Подтверждён по SMS</span>}
+                {editPhone && phoneStep === 'idle' && (
+                  <button type="button" className="link-blue" disabled={phoneBusy} onClick={onRequestPhoneSms}>
+                    {phoneBusy ? 'Отправка…' : 'Получить код'}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="link-blue"
+                  onClick={() => {
+                    setEditPhone(!editPhone)
+                    setPhoneStep('idle')
+                    setPhoneCode('')
+                    setPhoneDemoCode('')
+                    set({ phone: user.phone })
+                  }}
+                >
+                  {editPhone ? 'Отмена' : 'Изменить'}
+                </button>
               </span>
             </Field>
+            {editPhone && phoneStep === 'code' && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {phoneDemoCode && <p className="otp__demo">Тестовый SMS-код для смены номера: <b>{phoneDemoCode}</b></p>}
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <span className="input" style={{ flex: 1 }}>
+                    <input
+                      value={phoneCode}
+                      onChange={(e) => setPhoneCode(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                      placeholder="4 цифры из SMS"
+                      inputMode="numeric"
+                    />
+                  </span>
+                  <button type="button" className="btn btn--primary btn--sm" disabled={phoneBusy} onClick={onConfirmPhoneSms}>
+                    {phoneBusy ? <Loader2 size={16} className="spin" /> : 'Подтвердить номер'}
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
           <div className="form-grid form-grid--2">
             <Field label="Email" error={errors.email}><span className={`input ${errors.email ? 'is-error' : ''}`}><Mail size={18} /><input type="email" value={form.email} onChange={(e) => set({ email: e.target.value })} autoComplete="email" /></span></Field>
@@ -133,8 +273,10 @@ function PersonalTab() {
             </Field>
           </div>
           <div className="panel__foot">
-            <button className="btn btn--outline" disabled={!dirty} onClick={() => { setForm(initial); setErrors({}); setEditPhone(false) }}>Отменить</button>
-            <button className="btn btn--primary" disabled={!dirty} onClick={save}><Check size={18} /> Сохранить изменения</button>
+            <button className="btn btn--outline" disabled={!profileDirty || saving} onClick={() => { setForm(initial); setErrors({}); setEditPhone(false) }}>Отменить</button>
+            <button className="btn btn--primary" disabled={!profileDirty || saving} onClick={save}>
+              {saving ? <Loader2 size={18} className="spin" /> : <Check size={18} />} Сохранить изменения
+            </button>
           </div>
         </section>
       </div>
@@ -143,7 +285,7 @@ function PersonalTab() {
         <span className="danger__icon"><AlertTriangle size={22} /></span>
         <div>
           <b>Danger Zone · Удаление аккаунта</b>
-          <p>Аккаунт, объявления, история аренд и переписка будут удалены безвозвратно. Активные аренды нужно завершить заранее.</p>
+          <p>Аккаунт, объявления, история аренд и переписка будут удалены безвозвратно. Активные и будущие аренды проверяются на сервере.</p>
         </div>
         <button className="btn btn--danger-solid" onClick={() => { setConfirmText(''); setDel(true) }}><Trash2 size={17} /> Удалить аккаунт</button>
       </section>
@@ -154,9 +296,9 @@ function PersonalTab() {
         title="Удалить аккаунт?"
         text="Действие необратимо. Будут удалены:"
         confirmLabel="Удалить навсегда"
-        disabled={confirmText.trim().toUpperCase() !== 'УДАЛИТЬ' || active.length > 0}
+        disabled={confirmText.trim().toUpperCase() !== 'УДАЛИТЬ'}
         onCancel={() => setDel(false)}
-        onConfirm={deleteAccount}
+        onConfirm={() => { setDel(false); deleteAccount() }}
       >
         <ul className="del-list">
           <li><X size={15} /> Профиль, фото и подтверждённый номер</li>
@@ -167,8 +309,8 @@ function PersonalTab() {
           <div className="del-warn">
             <AlertTriangle size={18} />
             <div>
-              <b>У вас {active.length} {active.length === 1 ? 'активная аренда' : 'активные аренды'} до {fmtDate(lastEnd)}</b>
-              <small>Удаление станет доступно после её завершения.</small>
+              <b>Найдены активные аренды до {fmtDate(lastEnd)}</b>
+              <small>Сервер дополнительно проверит текущие и будущие аренды перед удалением.</small>
             </div>
           </div>
         )}
@@ -193,12 +335,6 @@ function strength(pw) {
   return { score, label: labels[score], detail: parts.join(', ') }
 }
 
-const SESSIONS = [
-  { id: 1, Icon: Monitor, name: 'MacBook Pro', meta: 'Chrome 129 · Алматы · вход 09.10.2026, 14:02', current: true },
-  { id: 2, Icon: Smartphone, name: 'iPhone 15', meta: 'Safari · iOS 18 · Алматы · 08.10.2026, 21:47' },
-  { id: 3, Icon: Monitor, name: 'Windows ПК', meta: 'Edge 128 · Астана · 02.10.2026, 10:15' },
-]
-
 function PasswordInput({ value, onChange, error, strong, autoComplete }) {
   const [show, setShow] = useState(false)
   return (
@@ -214,19 +350,62 @@ function SecurityTab() {
   const toast = useToast()
   const [pw, setPw] = useState({ current: '', next: '', repeat: '' })
   const [error, setError] = useState('')
-  const [sessions, setSessions] = useState(SESSIONS)
+  const [pwBusy, setPwBusy] = useState(false)
+  const [sessions, setSessions] = useState([])
+  const [loadingSessions, setLoadingSessions] = useState(true)
   const st = strength(pw.next)
   const mismatch = pw.repeat && pw.repeat !== pw.next
 
-  const submit = (e) => {
+  useEffect(() => {
+    let active = true
+    fetchSessions()
+      .then((list) => {
+        if (active && Array.isArray(list)) setSessions(list)
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setLoadingSessions(false)
+      })
+    return () => { active = false }
+  }, [])
+
+  const submit = async (e) => {
     e.preventDefault()
     if (!pw.current) return setError('Введите текущий пароль')
     if (pw.next.length < 8) return setError('Новый пароль — минимум 8 символов')
     if (pw.next === pw.current) return setError('Новый пароль совпадает с текущим')
     if (mismatch || !pw.repeat) return setError('Пароли не совпадают')
     setError('')
-    setPw({ current: '', next: '', repeat: '' })
-    toast('Пароль обновлён')
+    setPwBusy(true)
+    try {
+      await changePassword(pw.current, pw.next)
+      setPw({ current: '', next: '', repeat: '' })
+      toast('Пароль обновлён')
+    } catch (err) {
+      setError(err.message || 'Не удалось обновить пароль')
+    } finally {
+      setPwBusy(false)
+    }
+  }
+
+  const revokeOne = async (s) => {
+    try {
+      await revokeSession(s.id)
+      setSessions((l) => l.filter((x) => x.id !== s.id))
+      toast(`Сессия «${s.deviceName}» завершена`)
+    } catch (err) {
+      toast(err.message || 'Не удалось завершить сессию')
+    }
+  }
+
+  const revokeOthers = async () => {
+    try {
+      await revokeOtherSessions()
+      setSessions((l) => l.filter((x) => x.current))
+      toast('Все другие сессии завершены')
+    } catch (err) {
+      toast(err.message || 'Не удалось завершить сессии')
+    }
   }
 
   const others = sessions.filter((s) => !s.current)
@@ -249,7 +428,9 @@ function SecurityTab() {
           <Field label="Повторите новый пароль" error={mismatch ? 'Пароли не совпадают' : ''}><PasswordInput value={pw.repeat} error={mismatch} onChange={(v) => { setPw({ ...pw, repeat: v }); setError('') }} autoComplete="new-password" /></Field>
         </div>
         {error && <p className="order__error" role="alert">{error}</p>}
-        <button type="submit" className="btn btn--primary btn--block">Обновить пароль</button>
+        <button type="submit" className="btn btn--primary btn--block" disabled={pwBusy}>
+          {pwBusy ? <><Loader2 size={18} className="spin" /> Обновляем…</> : 'Обновить пароль'}
+        </button>
       </form>
 
       <section className="panel">
@@ -260,21 +441,28 @@ function SecurityTab() {
           </div>
           <span className="soft-pill">{sessions.length} {sessions.length === 1 ? 'устройство' : sessions.length < 5 ? 'устройства' : 'устройств'}</span>
         </div>
-        <ul className="sessions">
-          {sessions.map((s) => (
-            <li key={s.id}>
-              <span className="sessions__icon"><s.Icon size={19} /></span>
-              <span className="sessions__info">
-                <b>{s.name} {s.current && <span className="here">Это устройство</span>}</b>
-                <small>{s.meta}</small>
-              </span>
-              {s.current ? <span className="sessions__now">Активна сейчас</span> : (
-                <button className="sessions__end" onClick={() => { setSessions((l) => l.filter((x) => x.id !== s.id)); toast(`Сессия «${s.name}» завершена`) }}>Завершить</button>
-              )}
-            </li>
-          ))}
-        </ul>
-        <button className="btn btn--danger btn--sm" disabled={!others.length} onClick={() => { setSessions((l) => l.filter((x) => x.current)); toast('Все другие сессии завершены') }}>
+        {loadingSessions ? (
+          <p className="panel__sub">Загрузка активных устройств…</p>
+        ) : (
+          <ul className="sessions">
+            {sessions.map((s) => {
+              const DevIcon = s.deviceType === 'mobile' ? Smartphone : Monitor
+              return (
+                <li key={s.id}>
+                  <span className="sessions__icon"><DevIcon size={19} /></span>
+                  <span className="sessions__info">
+                    <b>{s.deviceName} {s.current && <span className="here">Это устройство</span>}</b>
+                    <small>{formatSessionMeta(s)}</small>
+                  </span>
+                  {s.current ? <span className="sessions__now">Активна сейчас</span> : (
+                    <button className="sessions__end" onClick={() => revokeOne(s)}>Завершить</button>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
+        )}
+        <button className="btn btn--danger btn--sm" disabled={!others.length} onClick={revokeOthers}>
           <LogOut size={17} /> Завершить все другие сессии
         </button>
       </section>
@@ -305,11 +493,42 @@ function NotificationsTab() {
   const { settings, updateSettings } = useStore()
   const toast = useToast()
   const [matrix, setMatrix] = useState(settings.matrix || DEFAULT_MATRIX)
-  const [tg, setTg] = useState(settings.telegram ?? true)
-  const saved = { matrix: settings.matrix || DEFAULT_MATRIX, tg: settings.telegram ?? true }
+  const [tg, setTg] = useState(settings.telegram ?? false)
+  const [tgUsername, setTgUsername] = useState(settings.telegramUsername || '')
+  const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    if (settings.matrix) setMatrix(settings.matrix)
+    if (typeof settings.telegram === 'boolean') setTg(settings.telegram)
+    if (settings.telegramUsername !== undefined) setTgUsername(settings.telegramUsername || '')
+  }, [settings.matrix, settings.telegram, settings.telegramUsername])
+
+  const saved = { matrix: settings.matrix || DEFAULT_MATRIX, tg: settings.telegram ?? false }
   const dirty = JSON.stringify({ matrix, tg }) !== JSON.stringify(saved)
 
   const flip = (ev, ch, v) => setMatrix((m) => ({ ...m, [ev]: { ...m[ev], [ch]: v } }))
+
+  const save = async () => {
+    setSaving(true)
+    try {
+      const res = await saveNotificationSettings({
+        matrix,
+        telegramConnected: tg,
+        telegramUsername: tgUsername || undefined,
+      })
+      updateSettings({
+        matrix: res.matrix,
+        telegram: res.telegramConnected,
+        telegramUsername: res.telegramUsername,
+      })
+      setTgUsername(res.telegramUsername || '')
+      toast('Настройки уведомлений сохранены')
+    } catch (err) {
+      toast(err.message || 'Не удалось сохранить настройки')
+    } finally {
+      setSaving(false)
+    }
+  }
 
   return (
     <>
@@ -338,15 +557,17 @@ function NotificationsTab() {
       <section className={`tg-card ${tg ? '' : 'is-off'}`}>
         <span className="tg-card__icon"><Send size={20} /></span>
         <div>
-          <b>{tg ? 'Telegram подключён: @daniyar_s' : 'Telegram не подключён'}</b>
+          <b>{tg ? `Telegram подключён${tgUsername ? `: ${tgUsername}` : ''}` : 'Telegram не подключён'}</b>
           <p>{tg ? 'Бот @StorageSpacesBot присылает уведомления и коды входа' : 'Подключите бота @StorageSpacesBot, чтобы получать уведомления в Telegram'}</p>
         </div>
         <button className={`btn btn--sm ${tg ? 'btn--outline' : 'btn--primary'}`} onClick={() => setTg(!tg)}>{tg ? 'Отключить' : 'Подключить'}</button>
       </section>
 
       <div className="panel__foot panel__foot--page">
-        <button className="btn btn--outline" disabled={!dirty} onClick={() => { setMatrix(saved.matrix); setTg(saved.tg) }}>Отменить</button>
-        <button className="btn btn--primary" disabled={!dirty} onClick={() => { updateSettings({ matrix, telegram: tg }); toast('Настройки уведомлений сохранены') }}><Check size={18} /> Сохранить изменения</button>
+        <button className="btn btn--outline" disabled={!dirty || saving} onClick={() => { setMatrix(saved.matrix); setTg(saved.tg) }}>Отменить</button>
+        <button className="btn btn--primary" disabled={!dirty || saving} onClick={save}>
+          {saving ? <Loader2 size={18} className="spin" /> : <Check size={18} />} Сохранить изменения
+        </button>
       </div>
     </>
   )

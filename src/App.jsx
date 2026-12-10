@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Navigate, Route, Routes, useNavigate } from 'react-router-dom'
 import Header from './components/Header'
 import { ORNAMENT_VARS } from './components/Ornament'
@@ -13,33 +13,24 @@ import { Cta, Faq, Footer } from './sections/Bottom'
 import AuthModal from './app/AuthModal'
 import Dashboard from './app/Dashboard'
 import LoginPage from './pages/LoginPage'
+import { fetchMe, logoutSession } from './api/auth'
+import { clearTokens, hasAccessToken, setUnauthorizedHandler } from './api/client'
 import { loadGuestFavorites, saveGuestFavorites } from './api/favorites'
 
-const STORAGE_KEY = 'storage-spaces-user'
-const LAST_KEY = 'storage-spaces-last-user'
+const LAST_PHONE_KEY = 'storage-spaces-last-phone'
 
-function loadLast() {
+function loadLastPhone() {
   try {
-    return JSON.parse(localStorage.getItem(LAST_KEY)) || null
+    return localStorage.getItem(LAST_PHONE_KEY) || ''
   } catch {
-    return null
+    return ''
   }
 }
 
-function loadUser() {
+function saveLastPhone(phone) {
   try {
-    return JSON.parse(localStorage.getItem(STORAGE_KEY)) || null
-  } catch {
-    return null
-  }
-}
-
-function saveUser(user) {
-  try {
-    if (user) {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(user))
-      localStorage.setItem(LAST_KEY, JSON.stringify(user))
-    } else localStorage.removeItem(STORAGE_KEY)
+    if (phone) localStorage.setItem(LAST_PHONE_KEY, phone)
+    else localStorage.removeItem(LAST_PHONE_KEY)
   } catch {
   }
 }
@@ -81,56 +72,139 @@ function Landing({ lang, onLang, onAuth }) {
 
 export default function App() {
   const [lang, setLang] = useState('RU')
-  const [user, setUser] = useState(loadUser)
+  const [user, setUser] = useState(null)
+  const [authReady, setAuthReady] = useState(() => !hasAccessToken())
   const [authMode, setAuthMode] = useState(null)
   const navigate = useNavigate()
 
-  const handleAuth = ({ name, phone, role }) => {
-    const last = loadLast()
-    const same = last && last.phone.replace(/\D/g, '') === phone.replace(/\D/g, '')
-    const next = name
-      ? { name, phone, role, fresh: true }
-      : same ? { ...last, phone: last.phone } : { name: 'Данияр Сапаров', phone, role: 'Арендатор', fresh: false }
-    saveUser(next)
-    setUser(next)
+  useEffect(() => {
+    if (!hasAccessToken()) return
+    let active = true
+    fetchMe()
+      .then((me) => {
+        if (!active) return
+        if (me) {
+          setUser(me)
+          if (me.phone) saveLastPhone(me.phone)
+        }
+      })
+      .catch(() => {
+        if (active) {
+          clearTokens()
+          setUser(null)
+        }
+      })
+      .finally(() => {
+        if (active) setAuthReady(true)
+      })
+    return () => {
+      active = false
+    }
+  }, [])
+
+  const forceSessionExpired = useCallback(() => {
+    clearTokens()
+    setUser(null)
+    navigate('/login?out=revoked', { replace: true })
+    window.scrollTo({ top: 0 })
+  }, [navigate])
+
+  useEffect(() => {
+    setUnauthorizedHandler(forceSessionExpired)
+    return () => setUnauthorizedHandler(null)
+  }, [forceSessionExpired])
+
+  const handleAuthSuccess = (authedUser) => {
+    setUser(authedUser)
+    if (authedUser?.phone) saveLastPhone(authedUser.phone)
     setAuthMode(null)
     navigate('/', { replace: true })
     window.scrollTo({ top: 0 })
   }
 
-  const updateUser = (patch) => {
+  const updateUser = useCallback((patchOrUser) => {
     setUser((u) => {
-      const next = { ...u, ...patch }
-      saveUser(next)
+      if (!u) return u
+      const next = { ...u, ...patchOrUser }
+      if (next.phone) saveLastPhone(next.phone)
       return next
     })
-  }
+  }, [])
 
-  const logout = ({ all = false, deleted = false } = {}) => {
-    try {
-      if (deleted) localStorage.removeItem(LAST_KEY)
-      else if (user) localStorage.setItem(LAST_KEY, JSON.stringify(user))
-    } catch {
-    }
-    saveUser(null)
-    setUser(null)
-    navigate(deleted ? '/' : `/login?out=${all ? 'all' : '1'}`, { replace: true })
-    window.scrollTo({ top: 0 })
+  const logout = useCallback(
+    async ({ all = false, deleted = false, skipApi = false } = {}) => {
+      if (!skipApi && !deleted) {
+        await logoutSession(all)
+      } else {
+        clearTokens()
+      }
+      if (deleted) saveLastPhone('')
+      setUser(null)
+      navigate(deleted ? '/' : `/login?out=${all ? 'all' : '1'}`, { replace: true })
+      window.scrollTo({ top: 0 })
+    },
+    [navigate],
+  )
+
+  if (!authReady) {
+    return (
+      <ToastProvider>
+        <div className="app" style={ORNAMENT_VARS} />
+      </ToastProvider>
+    )
   }
 
   return (
     <ToastProvider>
       <div className="app" style={ORNAMENT_VARS}>
         {user ? (
-          <Dashboard key={user.phone + (user.fresh ? ':new' : '')} user={user} lang={lang} onLang={setLang} onLogout={logout} onUpdateUser={updateUser} />
+          <Dashboard
+            key={user.id}
+            user={user}
+            lang={lang}
+            onLang={setLang}
+            onLogout={logout}
+            onUpdateUser={updateUser}
+            onSessionRevoked={forceSessionExpired}
+          />
         ) : (
           <Routes>
-            <Route path="/" element={<Landing lang={lang} onLang={setLang} onAuth={(mode) => (mode === 'login' ? navigate('/login') : setAuthMode(mode))} />} />
-            <Route path="/login" element={<LoginPage lastPhone={loadLast()?.phone} onLogin={handleAuth} />} />
+            <Route
+              path="/"
+              element={
+                <Landing
+                  lang={lang}
+                  onLang={setLang}
+                  onAuth={(mode) => (mode === 'login' ? navigate('/login') : setAuthMode(mode))}
+                />
+              }
+            />
+            <Route
+              path="/login"
+              element={
+                <LoginPage
+                  lastPhone={loadLastPhone()}
+                  onLogin={handleAuthSuccess}
+                  onOpenRegister={() => setAuthMode('signup')}
+                />
+              }
+            />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         )}
-        <AuthModal mode={authMode} onMode={(mode) => { if (mode === 'login') { setAuthMode(null); navigate('/login') } else setAuthMode(mode) }} onClose={() => setAuthMode(null)} onAuth={handleAuth} />
+        <AuthModal
+          mode={authMode}
+          onMode={(mode) => {
+            if (mode === 'login-page') {
+              setAuthMode(null)
+              navigate('/login')
+            } else {
+              setAuthMode(mode)
+            }
+          }}
+          onClose={() => setAuthMode(null)}
+          onAuth={handleAuthSuccess}
+        />
       </div>
     </ToastProvider>
   )

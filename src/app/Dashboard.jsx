@@ -16,26 +16,28 @@ import SuccessPage from '../pages/SuccessPage'
 import ProfilePage from '../pages/ProfilePage'
 import MessagesPage from '../pages/MessagesPage'
 import SettingsPage from '../pages/SettingsPage'
-import { INITIAL_CHATS, WELCOME_CHAT } from '../pages/chatData'
 import { INITIAL_RENTALS, MY_LISTINGS } from '../pages/rentalData'
 import { StoreContext } from './store'
 import NotificationsPage from '../pages/NotificationsPage'
 import LogoutModal from '../pages/LogoutModal'
-import { INITIAL_NOTIFICATIONS } from '../pages/notificationsData'
 import CreateListingPage from '../create/CreateListingPage'
 import ModerationDone from '../create/ModerationDone'
 import { cardFromServer } from '../create/listingApi'
 import ModerationPage from '../pages/ModerationPage'
 import { currentRoleFromToken, listingsApi } from '../api/listings'
-import { hasAccessToken } from '../api/client'
+import { deleteMyAccount } from '../api/auth'
+import { fetchChats, mapMessageDto, sendChatTyping } from '../api/chats'
+import { createRealtimeStream, hasAccessToken } from '../api/client'
 import {
   addFavorite, fetchFavoriteIds, importGuestFavorites, loadGuestFavorites, removeFavorite, saveGuestFavorites,
 } from '../api/favorites'
-
-const sessionCache = new Map()
-export function forgetSession(phone) {
-  sessionCache.delete(phone)
-}
+import {
+  fetchNotifications,
+  fetchNotificationSettings,
+  mapNotificationDto,
+  markAllNotificationsRead,
+  markNotificationRead,
+} from '../api/notifications'
 
 function CreateRoute() {
   const { search } = useLocation()
@@ -60,7 +62,6 @@ function ScrollManager() {
 }
 
 function HomePage({ openAi, liked, onLike }) {
-  const toast = useToast()
   const navigate = useNavigate()
 
   const search = ({ type, place, area, term }) => {
@@ -80,20 +81,38 @@ function HomePage({ openAi, liked, onLike }) {
   )
 }
 
-export default function Dashboard({ user, lang, onLang, onLogout, onUpdateUser }) {
+export default function Dashboard({ user, lang, onLang, onLogout, onUpdateUser, onSessionRevoked }) {
   const toast = useToast()
-  const fresh = !!user.fresh
-  const cached = sessionCache.get(user.phone)
-  const [notifications, setNotifications] = useState(cached?.notifications ?? (fresh ? [] : INITIAL_NOTIFICATIONS))
+  const [notifications, setNotifications] = useState([])
+  const [notifUnread, setNotifUnread] = useState(0)
   const [ai, setAi] = useState({ open: false, text: undefined })
-  const [liked, setLiked] = useState(() => cached?.liked ?? loadGuestFavorites())
-  const [rentals, setRentals] = useState(cached?.rentals ?? (fresh ? [] : INITIAL_RENTALS))
-  // With a JWT «Мои объявления» come from the API (Amirzhan); without one the demo data stays.
-  const [myListings, setMyListings] = useState(() => (hasAccessToken() ? [] : cached?.myListings ?? (fresh ? [] : MY_LISTINGS)))
+  const [liked, setLiked] = useState(() => loadGuestFavorites())
+  const [rentals, setRentals] = useState(INITIAL_RENTALS)
+  const [myListings, setMyListings] = useState(() => (hasAccessToken() ? [] : MY_LISTINGS))
   const [myListingsReady, setMyListingsReady] = useState(!hasAccessToken())
-  const [chats, setChats] = useState(cached?.chats ?? (fresh ? [WELCOME_CHAT] : INITIAL_CHATS))
-  const [settings, setSettings] = useState(cached?.settings ?? {})
+  const [chats, setChats] = useState([])
+  const [typingByChat, setTypingByChat] = useState({})
+  const [settings, setSettings] = useState({})
   const [logoutOpen, setLogoutOpen] = useState(false)
+
+  const refreshChats = useCallback(async () => {
+    if (!hasAccessToken()) return
+    try {
+      const res = await fetchChats('all_including_archive')
+      setChats(res.chats)
+    } catch {
+    }
+  }, [])
+
+  const refreshNotifications = useCallback(async () => {
+    if (!hasAccessToken()) return
+    try {
+      const res = await fetchNotifications('all')
+      setNotifications(res.notifications)
+      setNotifUnread(res.unreadCount)
+    } catch {
+    }
+  }, [])
 
   useEffect(() => {
     if (!hasAccessToken()) return
@@ -105,8 +124,25 @@ export default function Dashboard({ user, lang, onLang, onLogout, onUpdateUser }
         if (active && Array.isArray(ids)) setLiked(ids)
       })
       .catch(() => {})
-    return () => { active = false }
-  }, [user.phone])
+
+    void refreshChats()
+    void refreshNotifications()
+    fetchNotificationSettings()
+      .then((res) => {
+        if (active && res) {
+          setSettings((s) => ({
+            ...s,
+            matrix: res.matrix,
+            telegram: res.telegramConnected,
+            telegramUsername: res.telegramUsername,
+          }))
+        }
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [user.id, refreshChats, refreshNotifications])
 
   const refreshMyListings = useCallback(async () => {
     if (!hasAccessToken()) return
@@ -124,8 +160,88 @@ export default function Dashboard({ user, lang, onLang, onLogout, onUpdateUser }
   }, [refreshMyListings])
 
   useEffect(() => {
-    sessionCache.set(user.phone, { notifications, liked, rentals, myListings, chats, settings })
-  }, [user.phone, notifications, liked, rentals, myListings, chats, settings])
+    if (!hasAccessToken()) return
+    const stream = createRealtimeStream((evt) => {
+      if (evt.type === 'session:revoked') {
+        onSessionRevoked?.()
+        return
+      }
+
+      if (evt.type === 'chat:message' && evt.chatId && evt.message) {
+        const mapped = mapMessageDto(evt.message)
+        setChats((prev) => {
+          const exists = prev.some((c) => c.id === evt.chatId)
+          if (!exists) {
+            void refreshChats()
+            return prev
+          }
+          return prev
+            .map((c) => {
+              if (c.id !== evt.chatId) return c
+              if (c.messages.some((m) => m.id === mapped.id)) return c
+              const incUnread = mapped.from === 'them' ? 1 : 0
+              return {
+                ...c,
+                messages: [...c.messages, mapped],
+                time: mapped.time || 'сейчас',
+                unread: (c.unread || 0) + incUnread,
+              }
+            })
+            .sort((a, b) => (a.id === evt.chatId ? -1 : b.id === evt.chatId ? 1 : 0))
+        })
+        return
+      }
+
+      if (evt.type === 'chat:read' && evt.chatId) {
+        setChats((prev) =>
+          prev.map((c) =>
+            c.id === evt.chatId
+              ? {
+                  ...c,
+                  messages: c.messages.map((m) => (m.from === 'me' ? { ...m, status: 'read' } : m)),
+                }
+              : c,
+          ),
+        )
+        return
+      }
+
+      if (evt.type === 'chat:typing' && evt.chatId) {
+        setTypingByChat((prev) => ({ ...prev, [evt.chatId]: Boolean(evt.isTyping) }))
+        return
+      }
+
+      if (evt.type === 'presence' && evt.userId) {
+        setChats((prev) =>
+          prev.map((c) =>
+            c.peerUserId === evt.userId
+              ? { ...c, online: Boolean(evt.online), seen: evt.online ? 'в сети' : 'был(а) только что' }
+              : c,
+          ),
+        )
+        return
+      }
+
+      if (evt.type === 'notification:new' && evt.notification) {
+        const mapped = mapNotificationDto(evt.notification)
+        setNotifications((prev) => (prev.some((n) => n.id === mapped.id) ? prev : [mapped, ...prev]))
+        if (typeof evt.unreadCount === 'number') setNotifUnread(evt.unreadCount)
+        return
+      }
+
+      if (evt.type === 'notification:read' && evt.id) {
+        setNotifications((prev) => prev.map((n) => (n.id === evt.id ? { ...n, unread: false } : n)))
+        if (typeof evt.unreadCount === 'number') setNotifUnread(evt.unreadCount)
+        return
+      }
+
+      if (evt.type === 'notification:read_all') {
+        setNotifications((prev) => prev.map((n) => ({ ...n, unread: false })))
+        setNotifUnread(0)
+      }
+    })
+    return () => stream.close()
+  }, [onSessionRevoked, refreshChats])
 
   const openAi = (text) => setAi({ open: true, text })
   const toggleLike = useCallback(
@@ -161,21 +277,93 @@ export default function Dashboard({ user, lang, onLang, onLogout, onUpdateUser }
   }, [])
   const updateRental = useCallback((id, patch) => setRentals((list) => list.map((r) => (r.id === id ? { ...r, ...patch } : r))), [])
 
+  const onReadNotification = useCallback(async (id) => {
+    setNotifications((all) => all.map((n) => (n.id === id ? { ...n, unread: false } : n)))
+    setNotifUnread((c) => Math.max(0, c - 1))
+    try {
+      const res = await markNotificationRead(id)
+      if (typeof res?.unreadCount === 'number') setNotifUnread(res.unreadCount)
+    } catch {
+    }
+  }, [])
+
+  const onReadAllNotifications = useCallback(async () => {
+    setNotifications((all) => all.map((n) => ({ ...n, unread: false })))
+    setNotifUnread(0)
+    try {
+      await markAllNotificationsRead()
+    } catch {
+    }
+  }, [])
+
+  const sendTyping = useCallback((chatId, isTyping) => {
+    sendChatTyping(chatId, isTyping).catch(() => {})
+  }, [])
+
   const requestLogout = useCallback(() => setLogoutOpen(true), [])
   const updateSettings = useCallback((patch) => setSettings((s) => ({ ...s, ...patch })), [])
-  const deleteAccount = useCallback(() => {
-    forgetSession(user.phone)
-    onLogout({ deleted: true })
-    toast('Аккаунт удалён')
-  }, [onLogout, toast, user.phone])
-  const notifUnread = notifications.filter((n) => n.unread).length
+  const deleteAccount = useCallback(async () => {
+    try {
+      await deleteMyAccount()
+      onLogout({ deleted: true, skipApi: true })
+      toast('Аккаунт удалён')
+    } catch (err) {
+      toast(err.message || 'Не удалось удалить аккаунт')
+    }
+  }, [onLogout, toast])
 
   const store = useMemo(
     () => ({
-      user, updateUser: onUpdateUser, logout: requestLogout, deleteAccount, liked, toggleLike, rentals, addRental, updateRental,
-      myListings, setMyListings, myListingsReady, refreshMyListings, chats, setChats, settings, updateSettings, notifications, setNotifications, notifUnread,
+      user,
+      updateUser: onUpdateUser,
+      logout: requestLogout,
+      deleteAccount,
+      liked,
+      toggleLike,
+      rentals,
+      addRental,
+      updateRental,
+      myListings,
+      setMyListings,
+      myListingsReady,
+      refreshMyListings,
+      chats,
+      setChats,
+      refreshChats,
+      typingByChat,
+      sendTyping,
+      settings,
+      updateSettings,
+      notifications,
+      setNotifications,
+      notifUnread,
+      markNotificationRead: onReadNotification,
+      markAllNotificationsRead: onReadAllNotifications,
     }),
-    [user, onUpdateUser, requestLogout, deleteAccount, liked, toggleLike, rentals, addRental, updateRental, myListings, myListingsReady, refreshMyListings, chats, settings, updateSettings, notifications, notifUnread],
+    [
+      user,
+      onUpdateUser,
+      requestLogout,
+      deleteAccount,
+      liked,
+      toggleLike,
+      rentals,
+      addRental,
+      updateRental,
+      myListings,
+      myListingsReady,
+      refreshMyListings,
+      chats,
+      refreshChats,
+      typingByChat,
+      sendTyping,
+      settings,
+      updateSettings,
+      notifications,
+      notifUnread,
+      onReadNotification,
+      onReadAllNotifications,
+    ],
   )
 
   return (
@@ -186,10 +374,11 @@ export default function Dashboard({ user, lang, onLang, onLogout, onUpdateUser }
         lang={lang}
         onLang={onLang}
         notifications={notifications}
-        setNotifications={setNotifications}
+        notifUnread={notifUnread}
+        onReadNotif={onReadNotification}
+        onReadAllNotifs={onReadAllNotifications}
         onOpenAi={() => openAi()}
         onLogout={requestLogout}
-        onToast={toast}
       />
       <Routes>
         <Route path="/" element={<HomePage openAi={openAi} liked={liked} onLike={toggleLike} />} />
@@ -207,7 +396,15 @@ export default function Dashboard({ user, lang, onLang, onLogout, onUpdateUser }
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
       <Footer lang={lang} onLang={onLang} />
-      <LogoutModal key={String(logoutOpen)} open={logoutOpen} onCancel={() => setLogoutOpen(false)} onConfirm={(all) => { setLogoutOpen(false); onLogout({ all }) }} />
+      <LogoutModal
+        key={String(logoutOpen)}
+        open={logoutOpen}
+        onCancel={() => setLogoutOpen(false)}
+        onConfirm={(all) => {
+          setLogoutOpen(false)
+          onLogout({ all })
+        }}
+      />
       <AiAgent open={ai.open} initialText={ai.text} onClose={() => setAi((a) => ({ ...a, open: false }))} />
     </StoreContext.Provider>
   )
