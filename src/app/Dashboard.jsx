@@ -25,6 +25,7 @@ import ModerationDone from '../create/ModerationDone'
 import { cardFromServer } from '../create/listingApi'
 import ModerationPage from '../pages/ModerationPage'
 import { currentRoleFromToken, listingsApi } from '../api/listings'
+import { fetchMyRentals } from '../api/rentals'
 import { deleteMyAccount } from '../api/auth'
 import { fetchChats, mapMessageDto, sendChatTyping } from '../api/chats'
 import { createRealtimeStream, hasAccessToken } from '../api/client'
@@ -87,7 +88,7 @@ export default function Dashboard({ user, lang, onLang, onLogout, onUpdateUser, 
   const [notifUnread, setNotifUnread] = useState(0)
   const [ai, setAi] = useState({ open: false, text: undefined })
   const [liked, setLiked] = useState(() => loadGuestFavorites())
-  const [rentals, setRentals] = useState(INITIAL_RENTALS)
+  const [rentals, setRentals] = useState(() => (hasAccessToken() ? [] : INITIAL_RENTALS))
   const [myListings, setMyListings] = useState(() => (hasAccessToken() ? [] : MY_LISTINGS))
   const [myListingsReady, setMyListingsReady] = useState(!hasAccessToken())
   const [chats, setChats] = useState([])
@@ -127,6 +128,11 @@ export default function Dashboard({ user, lang, onLang, onLogout, onUpdateUser, 
 
     void refreshChats()
     void refreshNotifications()
+    fetchMyRentals()
+      .then((res) => {
+        if (active && Array.isArray(res)) setRentals(res)
+      })
+      .catch(() => {})
     fetchNotificationSettings()
       .then((res) => {
         if (active && res) {
