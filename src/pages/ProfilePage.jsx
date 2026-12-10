@@ -181,14 +181,21 @@ function RentalsTab() {
         key={reviewing?.id}
         rental={reviewing}
         onClose={() => { setReviewing(null); if (params.get('review')) setParams({ tab: 'rentals' }, { replace: true }) }}
-        onSubmit={async ({ stars, likes, text }) => {
+        onSubmit={async ({ stars, likes, text, files = [] }) => {
           if (hasAccessToken() && isUuid(reviewing.id)) {
             try {
+              const photoMediaIds = []
+              for (const file of files.slice(0, 3)) {
+                const uploaded = await listingsApi.uploadMedia(file, { purpose: 'review' })
+                const mediaId = uploaded?.media?.mediaId || uploaded?.mediaId
+                if (mediaId) photoMediaIds.push(mediaId)
+              }
               const created = await createReview({
                 rentalId: reviewing.id,
                 rating: stars,
                 tags: likes,
                 text: text?.trim() || undefined,
+                photoMediaIds: photoMediaIds.length ? photoMediaIds : undefined,
               })
               if (remoteRentals) {
                 setRemoteRentals((all) => all.map((x) => (x.id === reviewing.id ? { ...x, review: { id: created.id, rating: stars }, canReview: false } : x)))

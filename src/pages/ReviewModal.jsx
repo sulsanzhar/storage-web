@@ -31,8 +31,10 @@ export default function ReviewModal({ rental, onClose, onSubmit }) {
 
   const toggle = (id) => setLikes((l) => (l.includes(id) ? l.filter((x) => x !== id) : [...l, id]))
   const addPhotos = (files) => {
-    const urls = [...files].filter((f) => f.type.startsWith('image/')).map((f) => URL.createObjectURL(f))
-    setPhotos((p) => [...p, ...urls].slice(0, MAX_PHOTOS))
+    const items = [...files]
+      .filter((f) => f.type.startsWith('image/'))
+      .map((file) => ({ url: URL.createObjectURL(file), file }))
+    setPhotos((p) => [...p, ...items].slice(0, MAX_PHOTOS))
   }
 
   return (
@@ -81,9 +83,9 @@ export default function ReviewModal({ rental, onClose, onSubmit }) {
       <p className="review__count">{text.length} / {MAX_TEXT}</p>
 
       <div className="review__photos">
-        {photos.map((src, i) => (
-          <div key={src} className="thumb thumb--lg">
-            <img src={src} alt={`Фото ${i + 1}`} />
+        {photos.map((item, i) => (
+          <div key={item.url} className="thumb thumb--lg">
+            <img src={item.url} alt={`Фото ${i + 1}`} />
             <button type="button" aria-label="Удалить фото" onClick={() => setPhotos((p) => p.filter((_, j) => j !== i))}><X size={11} strokeWidth={3} /></button>
           </div>
         ))}
@@ -98,7 +100,7 @@ export default function ReviewModal({ rental, onClose, onSubmit }) {
 
       <div className="review__actions">
         <button className="btn btn--outline" onClick={onClose}>Оценить позже</button>
-        <button className="btn btn--primary" disabled={!stars} onClick={() => onSubmit({ stars, likes, text, photos })}><Send size={17} /> Отправить отзыв</button>
+        <button className="btn btn--primary" disabled={!stars} onClick={() => onSubmit({ stars, likes, text, photos: photos.map((p) => p.url), files: photos.map((p) => p.file) })}><Send size={17} /> Отправить отзыв</button>
       </div>
     </Modal>
   )

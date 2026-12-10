@@ -10,6 +10,8 @@ import useClickOutside from '../components/useClickOutside'
 import { DEMO_QUERY, RADII, SAMPLE_PHOTOS } from './appData'
 import { formatPrice } from './spaceFit'
 import { DISTRICTS } from '../search/geo'
+import { hasAccessToken } from '../api/client'
+import { listingsApi } from '../api/listings'
 import { askAssistant, fetchNearbyPreview, resolveOrigin } from './assistant'
 
 const MAX_TEXT = 500
@@ -105,8 +107,13 @@ function AgentForm({ data, setData, onSubmit, loading, slow }) {
   }, [origin.lat, origin.lng])
 
   const addFiles = (files) => {
-    const urls = [...files].filter((f) => f.type.startsWith('image/')).map((f) => URL.createObjectURL(f))
-    setData((d) => ({ ...d, photos: [...d.photos, ...urls].slice(0, MAX_PHOTOS) }))
+    const valid = [...files].filter((f) => f.type.startsWith('image/'))
+    const urls = valid.map((f) => URL.createObjectURL(f))
+    setData((d) => ({
+      ...d,
+      photos: [...d.photos, ...urls].slice(0, MAX_PHOTOS),
+      photoFiles: [...(d.photoFiles || []), ...valid].slice(0, MAX_PHOTOS),
+    }))
   }
 
   const locate = () => {
@@ -337,7 +344,7 @@ export default function AiAgent({ open, initialText, onClose }) {
   const [slow, setSlow] = useState(false)
   const [result, setResult] = useState(null)
   const [error, setError] = useState('')
-  const [data, setData] = useState({ text: DEMO_QUERY, photos: SAMPLE_PHOTOS, district: DISTRICT_LABELS[0], address: '', geo: null, radius: 3 })
+  const [data, setData] = useState({ text: DEMO_QUERY, photos: SAMPLE_PHOTOS, photoFiles: [], district: DISTRICT_LABELS[0], address: '', geo: null, radius: 3 })
 
   useEffect(() => {
     if (!open) return
@@ -354,12 +361,24 @@ export default function AiAgent({ open, initialText, onClose }) {
     try {
       const selectedRadius = RADII.find((r) => r.id === data.radius)
       const radiusKm = selectedRadius && Number.isFinite(selectedRadius.km) ? selectedRadius.km : undefined
+      const photoMediaIds = []
+      if (hasAccessToken() && data.photoFiles?.length) {
+        for (const file of data.photoFiles.slice(0, 5)) {
+          try {
+            const uploaded = await listingsApi.uploadMedia(file, { purpose: 'assistant' })
+            const mediaId = uploaded?.media?.mediaId || uploaded?.mediaId
+            if (mediaId) photoMediaIds.push(mediaId)
+          } catch {
+          }
+        }
+      }
       const mapped = await askAssistant({
         text: data.text,
         address: data.address,
         geo: data.geo,
         district: data.district,
         radiusKm,
+        photoMediaIds,
       })
       setResult(mapped)
       setStep('result')
