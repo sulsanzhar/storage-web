@@ -195,7 +195,8 @@ function ChatWindow({ chat, onBack }) {
   const fileRef = useRef(null)
   const draftTimerRef = useRef(null)
   const typingTimerRef = useRef(null)
-  const listing = chat.listingId ? details(getListing(Number(chat.listingId))) : null
+  const rawListing = chat.listingId && !Number.isNaN(Number(chat.listingId)) ? getListing(Number(chat.listingId)) : null
+  const listing = rawListing ? details(rawListing) : null
   const isNew = !(chat.messages || []).some((m) => m.from !== 'system')
   const peerTyping = Boolean(typingByChat?.[chat.id])
 
