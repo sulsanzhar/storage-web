@@ -132,11 +132,21 @@ export async function apiFetch(
   return json
 }
 
-export async function fetchProtectedBlobUrl(url) {
+export async function fetchProtectedBlobUrl(url, _retried = false) {
   const token = getAccessToken()
   const res = await fetch(url, {
     headers: token ? { Authorization: `Bearer ${token}` } : {},
   })
+  if (res.status === 401) {
+    const errJson = await res.clone().json().catch(() => null)
+    const code = errJson?.code || 'HTTP_ERROR'
+    if (!_retried && code !== 'AUTH_SESSION_REVOKED' && (await tryRefreshTokens())) {
+      return fetchProtectedBlobUrl(url, true)
+    }
+    clearTokens()
+    onUnauthorizedCallback?.()
+    throw new ApiError(res.status, code, errJson?.message || 'Session expired')
+  }
   if (!res.ok) throw new ApiError(res.status, 'MEDIA_FETCH_FAILED', 'Failed to load media')
   const blob = await res.blob()
   return URL.createObjectURL(blob)
@@ -167,6 +177,11 @@ export function createRealtimeStream(onEvent) {
       })
 
       if (res.status === 401) {
+        const errJson = await res.json().catch(() => null)
+        if (errJson?.code !== 'AUTH_SESSION_REVOKED' && (await tryRefreshTokens())) {
+          if (!closed) retryTimer = setTimeout(connect, 100)
+          return
+        }
         onEvent({ type: 'session:revoked' })
         return
       }
