@@ -130,6 +130,7 @@ export default function ListingPage() {
   const d = detail
   const q = quote(d.price, months)
   const isLiked = liked.includes(d.id)
+  const isOwnListing = Boolean(user?.id && d.owner?.id && user.id === d.owner.id)
   const fair = d.fair
 
   const share = async () => {
@@ -313,9 +314,20 @@ export default function ListingPage() {
                 <div><dt>Сервисный сбор</dt><dd>0 ₸</dd></div>
               </dl>
               <div className="book__total"><span>Итого</span><strong>{formatPrice(q.total)} ₸</strong></div>
-              <button className="btn btn--primary btn--block btn--lg" onClick={rent}>Арендовать</button>
-              <button className="btn btn--outline btn--block" onClick={messageOwner}><MessageSquare size={18} /> Написать владельцу</button>
-              <p className="book__safe"><ShieldCheck size={16} /> Безопасная сделка: владелец получит деньги после заселения</p>
+              {isOwnListing || preview ? (
+                <p className="book__safe">
+                  <ShieldCheck size={16} />{' '}
+                  {preview
+                    ? 'В режиме предпросмотра бронирование и чат недоступны'
+                    : 'Это ваше объявление — бронирование и чат с самим собой недоступны'}
+                </p>
+              ) : (
+                <>
+                  <button className="btn btn--primary btn--block btn--lg" onClick={rent}>Арендовать</button>
+                  <button className="btn btn--outline btn--block" onClick={messageOwner}><MessageSquare size={18} /> Написать владельцу</button>
+                  <p className="book__safe"><ShieldCheck size={16} /> Безопасная сделка: владелец получит деньги после заселения</p>
+                </>
+              )}
             </div>
 
             <div className="owner">

@@ -12,7 +12,7 @@ import ConfirmModal from './ConfirmModal'
 import { Logo } from './CheckoutPage'
 import { hasAccessToken } from '../api/client'
 import { addPayoutMethod, deletePayoutMethod, fetchOwnerPayouts, fetchPayoutMethods, setDefaultPayoutMethod } from '../api/rentals'
-import { fmtDate, rentalStatus } from './rentalData'
+import { fmtDate, plural, rentalStatus } from './rentalData'
 import {
   changePassword,
   confirmPhoneChange,
@@ -46,10 +46,10 @@ function formatSessionMeta(s) {
   return [s.browser, s.ipAddress, when ? `активность ${when}` : null].filter(Boolean).join(' · ')
 }
 
-function Toggle({ checked, onChange, label }) {
+function Toggle({ checked, disabled = false, onChange, label }) {
   return (
     <label className="tgl">
-      <input type="checkbox" role="switch" checked={checked} onChange={(e) => onChange(e.target.checked)} aria-label={label} />
+      <input type="checkbox" role="switch" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} aria-label={label} />
       <span className="switch" aria-hidden="true" />
     </label>
   )
@@ -439,7 +439,7 @@ function SecurityTab() {
             <h2>Активные сессии</h2>
             <p className="panel__sub">Если не узнаёте устройство — завершите сессию и смените пароль</p>
           </div>
-          <span className="soft-pill">{sessions.length} {sessions.length === 1 ? 'устройство' : sessions.length < 5 ? 'устройства' : 'устройств'}</span>
+          <span className="soft-pill">{sessions.length} {plural(sessions.length, ['устройство', 'устройства', 'устройств'])}</span>
         </div>
         {loadingSessions ? (
           <p className="panel__sub">Загрузка активных устройств…</p>
@@ -546,7 +546,7 @@ function NotificationsTab() {
               {CHANNELS.map((c) => (
                 <span key={c.id} role="cell" className={`nmatrix__cell ${c.id === 'tg' && !tg ? 'is-off' : ''}`}>
                   <small className="nmatrix__mlabel">{c.label}</small>
-                  <Toggle checked={matrix[ev.id][c.id] && (c.id !== 'tg' || tg)} onChange={(v) => { if (c.id === 'tg' && !tg) return; flip(ev.id, c.id, v) }} label={`${ev.title}: ${c.label}`} />
+                  <Toggle checked={matrix[ev.id][c.id] && (c.id !== 'tg' || tg)} disabled={c.id === 'tg' && !tg} onChange={(v) => { if (c.id === 'tg' && !tg) return; flip(ev.id, c.id, v) }} label={`${ev.title}: ${c.label}`} />
                 </span>
               ))}
             </div>

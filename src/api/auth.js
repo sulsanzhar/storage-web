@@ -14,10 +14,17 @@ export function formatPhoneUi(e164) {
   return `+7 (${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6, 8)}-${d.slice(8, 10)}`
 }
 
+const CITY_EN_TO_RU = {
+  Almaty: 'Алматы',
+  Astana: 'Астана',
+  Shymkent: 'Шымкент',
+}
+
 export function mapUserDto(u) {
   if (!u) return null
   const name = [u.firstName, u.lastName].filter(Boolean).join(' ').trim() || u.email || 'Пользователь'
   const roleLabel = u.role === 'MODERATOR' ? 'Модератор' : u.role === 'ADMIN' ? 'Администратор' : 'Арендатор'
+  const rawCity = u.city || 'Алматы'
   return {
     id: u.id,
     name,
@@ -27,7 +34,7 @@ export function mapUserDto(u) {
     phone: u.phone ? formatPhoneUi(u.phone) : '',
     phoneRaw: u.phone || '',
     phoneVerified: Boolean(u.phoneVerified),
-    city: u.city || 'Алматы',
+    city: CITY_EN_TO_RU[rawCity] || rawCity,
     photo: u.avatarUrl || null,
     role: roleLabel,
     systemRole: u.role || 'USER',
