@@ -1,8 +1,13 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { Menu, Sparkles, X } from 'lucide-react'
 import { NAV_LINKS } from '../data'
 import Logo from './Logo'
 import LangSwitch from './LangSwitch'
+
+function toNavHref(href) {
+  return href.startsWith('#') ? `/${href}` : href
+}
 
 export default function Header({ lang, onLang, onAuth }) {
   const [open, setOpen] = useState(false)
@@ -26,10 +31,10 @@ export default function Header({ lang, onLang, onAuth }) {
 
         <nav className="header__nav" aria-label="Основная навигация">
           {NAV_LINKS.map((l) => (
-            <a key={l.label} href={l.href} className="header__link">
+            <Link key={l.label} to={toNavHref(l.href)} className="header__link">
               {l.ai && <Sparkles size={15} className="text-violet" />}
               {l.label}
-            </a>
+            </Link>
           ))}
         </nav>
 
@@ -47,10 +52,10 @@ export default function Header({ lang, onLang, onAuth }) {
       <div className={`mobile-menu ${open ? 'is-open' : ''}`}>
         <nav className="mobile-menu__nav">
           {NAV_LINKS.map((l) => (
-            <a key={l.label} href={l.href} onClick={() => setOpen(false)}>
+            <Link key={l.label} to={toNavHref(l.href)} onClick={() => setOpen(false)}>
               {l.ai && <Sparkles size={16} className="text-violet" />}
               {l.label}
-            </a>
+            </Link>
           ))}
         </nav>
         <LangSwitch value={lang} onChange={onLang} />

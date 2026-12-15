@@ -9,7 +9,7 @@ import { CornerOrnament } from '../components/Ornament'
 import { fetchMapPins, searchListings } from '../api/catalog'
 import { AREA_OPTIONS, LOCATIONS, PRICE_OPTIONS, TERM_OPTIONS, TYPE_OPTIONS } from './listings'
 import {
-  cityIn, countAdvanced, countQuick, EMPTY_FILTERS, emptyReason, filtersFromParams, filtersToParams, placesWord,
+  cityIn, cityOf, countAdvanced, countQuick, EMPTY_FILTERS, emptyReason, filtersFromParams, filtersToParams, placesWord,
 } from './filters'
 import {
   filtersToApiParams, mapCardDtoToListing, mapSuggestionDto, projectLatLng,
@@ -40,7 +40,7 @@ export default function SearchPage({ liked, onLike }) {
   const [loading, setLoading] = useState(true)
   const [loadingMore, setLoadingMore] = useState(false)
   const [modal, setModal] = useState(false)
-  const [selectedId, setSelectedId] = useState(null)
+  const [selectedId, setSelectedId] = useState(undefined)
   const [hoverId, setHoverId] = useState(null)
   const [page, setPage] = useState(1)
   const [gridPage, setGridPage] = useState(1)
@@ -99,13 +99,13 @@ export default function SearchPage({ liked, onLike }) {
               if (full) return full
               return {
                 id: pin.id,
-                title: `${pin.price} ₸`,
+                title: pin.title || `${pin.price} ₸`,
                 price: pin.price,
                 lat: pin.lat,
                 lng: pin.lng,
                 map: projectLatLng(pin.lat, pin.lng),
                 km: null,
-                img: null,
+                img: pin.coverUrl || null,
               }
             }),
           )
@@ -154,10 +154,13 @@ export default function SearchPage({ liked, onLike }) {
   }
 
   useEffect(() => {
-    if (items.length && !items.some((l) => l.id === selectedId)) {
-      setSelectedId(items[0].id)
-    }
-  }, [items, selectedId])
+    if (!items.length) return
+    setSelectedId((prev) => {
+      if (prev === null) return null
+      if (prev && (items.some((l) => l.id === prev) || mapPins.some((p) => p.id === prev))) return prev
+      return items[0].id
+    })
+  }, [items, mapPins])
 
   const handleMapMoved = useCallback((nextBbox) => {
     setBbox(nextBbox)
@@ -169,9 +172,10 @@ export default function SearchPage({ liked, onLike }) {
     update({ q: draftQ.trim() })
   }
 
-  const resetAll = () => {
+  const resetAll = (resetLocation = false) => {
     setDraftQ('')
-    update({ ...EMPTY_FILTERS, loc: filters.loc })
+    const shouldResetLoc = resetLocation || cityOf(filters.loc) !== 'Алматы'
+    update(shouldResetLoc ? { ...EMPTY_FILTERS } : { ...EMPTY_FILTERS, loc: filters.loc })
   }
 
   const navigate = useNavigate()
@@ -182,7 +186,7 @@ export default function SearchPage({ liked, onLike }) {
   const termOpt = TERM_OPTIONS.find((o) => o.id === filters.term)
   const priceOpt = PRICE_OPTIONS.find((o) => o.id === filters.price)
   const badge = countQuick(filters) + countAdvanced(filters)
-  const anyFilter = badge > 0 || filters.q || Boolean(bbox)
+  const anyFilter = badge > 0 || filters.q || Boolean(bbox) || cityOf(filters.loc) !== 'Алматы'
 
   const totalPages = Math.max(1, Math.ceil(total / MAP_PAGE))
   const combinedMapItems = useMemo(() => {
@@ -234,7 +238,7 @@ export default function SearchPage({ liked, onLike }) {
           <FilterChip label="Площадь" value={areaOpt.label} active={filters.area !== 'any'} options={AREA_OPTIONS} selected={filters.area} onChange={(area) => update({ area })} />
           <FilterChip label="Срок аренды" value={termOpt.label} active={filters.term !== 'any'} options={TERM_OPTIONS} selected={filters.term} onChange={(term) => update({ term })} />
           <FilterChip label="Цена" value={priceOpt.label} active={filters.price !== 'any'} options={PRICE_OPTIONS} selected={filters.price} onChange={(price) => update({ price })} />
-          {anyFilter && <button className="link-btn" onClick={resetAll}>Сбросить всё</button>}
+          {anyFilter && <button className="link-btn" onClick={() => resetAll(false)}>Сбросить всё</button>}
         </div>
 
         {need && (
@@ -282,8 +286,12 @@ export default function SearchPage({ liked, onLike }) {
             <h2>По вашим фильтрам ничего не найдено</h2>
             <p>{emptyReason(filters)}</p>
             <div className="empty__actions">
-              <button className="btn btn--primary" onClick={resetAll}><RotateCcw size={18} /> Сбросить фильтры</button>
-              <button className="btn btn--outline" onClick={() => { setView('map'); resetAll() }}><MapIcon size={18} /> Показать на карте</button>
+              <button className="btn btn--primary" onClick={() => resetAll(true)}><RotateCcw size={18} /> Сбросить фильтры</button>
+              {view === 'grid' ? (
+                <button className="btn btn--outline" onClick={() => { setView('map'); resetAll(true) }}><MapIcon size={18} /> Показать на карте</button>
+              ) : (
+                <button className="btn btn--outline" onClick={() => { setView('grid'); resetAll(true) }}><LayoutGrid size={18} /> Показать списком</button>
+              )}
             </div>
             {suggestions.length > 0 && <div className="empty__try">
               <span>Попробуйте:</span>
@@ -343,6 +351,7 @@ export default function SearchPage({ liked, onLike }) {
       <FiltersModal
         open={modal}
         filters={filters}
+        bbox={view === 'map' ? bbox : undefined}
         onClose={() => setModal(false)}
         onApply={(f) => { setModal(false); update(f) }}
       />
