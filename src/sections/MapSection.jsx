@@ -66,6 +66,9 @@ export default function MapSection() {
             y,
             type: CODE_TO_RU_TYPE[pin.type] || pin.type,
             price: formatPrice(pin.price),
+            title: pin.title || `${CODE_TO_RU_TYPE[pin.type] || pin.type}`,
+            size: pin.area ? `${pin.area} м²` : '',
+            img: pin.coverUrl || '/demo/place-1.jpg',
           }
         })
         setLivePins(mapped)
@@ -82,7 +85,17 @@ export default function MapSection() {
   }, [livePins, filter])
 
   const active = pins.find((p) => p.id === selected)
-  const place = active && !livePins && PLACES.find((p) => p.id === active.placeId)
+  const place = active
+    ? livePins
+      ? {
+          id: active.id,
+          title: active.title,
+          size: active.size,
+          img: active.img,
+          isLive: true,
+        }
+      : PLACES.find((p) => p.id === active.placeId)
+    : null
 
   const count = useMemo(() => {
     if (liveFacets) {
@@ -144,8 +157,12 @@ export default function MapSection() {
                     <strong>{place.title}</strong>
                     <p className="price"><b>{active.price} ₸</b> / месяц</p>
                     <p className="map__popup-meta">
-                      <span className="chip chip--blue"><Scan size={11} /> {place.size}</span>
-                      <span className="rating"><Star size={13} /> <b>{place.rating}</b> · {place.reviews}</span>
+                      {place.size && <span className="chip chip--blue"><Scan size={11} /> {place.size}</span>}
+                      {place.isLive ? (
+                        <Link to={`/listing/${place.id}`} className="btn btn--primary btn--xs">Смотреть</Link>
+                      ) : (
+                        <span className="rating"><Star size={13} /> <b>{place.rating}</b> · {place.reviews}</span>
+                      )}
                     </p>
                   </div>
                 </div>
