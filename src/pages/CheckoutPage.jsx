@@ -7,6 +7,7 @@ import { useToast } from '../components/Toast'
 import { formatPrice } from '../app/spaceFit'
 import { useStore } from '../app/store'
 import { fetchListingDetail } from '../api/catalog'
+import { CODE_TO_ICON, CODE_TO_TAG } from '../search/mappers'
 import { hasAccessToken } from '../api/client'
 import { createBooking, createQuote, isUuid, processPayment } from '../api/rentals'
 import { addMonths, details, fmtDate, getListing, monthsLabel, quote, TERMS, tomorrowIso } from './rentalData'
@@ -95,10 +96,10 @@ function normalizeRemoteListing(dto) {
     fullTitle: dto.title,
     title: dto.title,
     address: dto.address,
-    price: dto.priceMonthly,
+    price: dto.price ?? dto.priceMonthly ?? 0,
     img: dto.coverUrl || dto.photoUrls?.[0] || place1,
-    icon: 'box',
-    tag: dto.type || 'Хранилище',
+    icon: CODE_TO_ICON[dto.type] || 'box',
+    tag: CODE_TO_TAG[dto.type] || dto.type || 'Хранилище',
     minTermMonths: dto.minTermMonths || 1,
     instantBooking: Boolean(dto.instantBooking),
     owner: { short: ownerName, name: ownerName },
