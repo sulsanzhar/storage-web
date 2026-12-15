@@ -66,7 +66,7 @@ export default function ListingPage() {
   const preview = searchParams.get('preview')
   const navigate = useNavigate()
   const toast = useToast()
-  const { user, liked, toggleLike } = useStore()
+  const { user, liked, toggleLike, requireAuth } = useStore()
   const [start, setStart] = useState(tomorrowIso())
   const [months, setMonths] = useState(3)
   const [open3d, setOpen3d] = useState(false)
@@ -145,7 +145,23 @@ export default function ListingPage() {
     }
   }
 
-  const rent = () => navigate(`/checkout/${d.id}?start=${start}&months=${months}`)
+  const rent = () => {
+    const target = `/checkout/${d.id}?start=${start}&months=${months}`
+    if (!user && requireAuth) {
+      requireAuth(target)
+      return
+    }
+    navigate(target)
+  }
+
+  const messageOwner = () => {
+    const target = `/messages?listing=${d.id}`
+    if (!user && requireAuth) {
+      requireAuth(target)
+      return
+    }
+    navigate(target)
+  }
 
   return (
     <div className="page pattern-bg">
@@ -219,21 +235,23 @@ export default function ListingPage() {
               <span className="btn btn--primary btn--sm">Открыть 3D</span>
             </button>
 
-            {reviews.length > 0 && (
-              <>
-                <h2 className="detail__h2">Отзывы арендаторов ({reviews.length})</h2>
-                <div className="reviews-list" style={{ display: 'grid', gap: 12, marginBottom: 24 }}>
-                  {reviews.map((rev) => (
-                    <article key={rev.id} style={{ background: '#fff', borderRadius: 14, padding: 16, border: '1px solid rgba(15,23,42,.08)' }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 6 }}>
-                        <strong>{rev.author?.firstName} {rev.author?.lastNameInitial ? `${rev.author.lastNameInitial}.` : ''}</strong>
-                        <span className="detail__rating"><Star size={14} /> <b>{rev.rating}</b></span>
-                      </div>
-                      {rev.text && <p style={{ margin: 0 }}>{rev.text}</p>}
-                    </article>
-                  ))}
-                </div>
-              </>
+            <h2 className="detail__h2">Отзывы арендаторов{reviews.length > 0 ? ` (${reviews.length})` : ''}</h2>
+            {reviews.length > 0 ? (
+              <div className="reviews-list" style={{ display: 'grid', gap: 12, marginTop: 12, marginBottom: 24 }}>
+                {reviews.map((rev) => (
+                  <article key={rev.id} style={{ background: '#fff', borderRadius: 14, padding: 16, border: '1px solid rgba(15,23,42,.08)' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                      <strong>{rev.author?.firstName} {rev.author?.lastNameInitial ? `${rev.author.lastNameInitial}.` : ''}</strong>
+                      <span className="detail__rating"><Star size={14} /> <b>{rev.rating}</b></span>
+                    </div>
+                    {rev.text && <p style={{ margin: 0, lineHeight: 1.55 }}>{rev.text}</p>}
+                  </article>
+                ))}
+              </div>
+            ) : (
+              <p style={{ marginTop: 8, marginBottom: 24, color: 'var(--muted)', fontSize: 14.5 }}>
+                Пока нет текстовых отзывов — отзыв можно оставить после завершённой аренды.
+              </p>
             )}
 
             {alike.length > 0 && (
@@ -306,7 +324,7 @@ export default function ListingPage() {
               ) : (
                 <>
                   <button className="btn btn--primary btn--block btn--lg" onClick={rent}>Арендовать</button>
-                  <button className="btn btn--outline btn--block" onClick={() => navigate(`/messages?listing=${d.id}`)}><MessageSquare size={18} /> Написать владельцу</button>
+                  <button className="btn btn--outline btn--block" onClick={messageOwner}><MessageSquare size={18} /> Написать владельцу</button>
                   <p className="book__safe"><ShieldCheck size={16} /> Безопасная сделка: владелец получит деньги после заселения</p>
                 </>
               )}

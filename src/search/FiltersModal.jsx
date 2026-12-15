@@ -22,7 +22,7 @@ function Toggle({ checked, onChange, label, hint, id }) {
   )
 }
 
-export default function FiltersModal({ open, filters, onClose, onApply }) {
+export default function FiltersModal({ open, filters, bbox, onClose, onApply }) {
   const [draft, setDraft] = useState(filters)
   const [count, setCount] = useState(null)
 
@@ -34,7 +34,7 @@ export default function FiltersModal({ open, filters, onClose, onApply }) {
     if (!open) return
     const controller = new AbortController()
     const timer = setTimeout(() => {
-      const apiParams = filtersToApiParams(draft, { page: 1, limit: 1 })
+      const apiParams = filtersToApiParams(draft, { page: 1, limit: 1, bbox })
       searchListings(apiParams, { signal: controller.signal })
         .then((res) => setCount(res.meta?.total ?? 0))
         .catch(() => {})
@@ -43,7 +43,7 @@ export default function FiltersModal({ open, filters, onClose, onApply }) {
       clearTimeout(timer)
       controller.abort()
     }
-  }, [open, draft])
+  }, [open, draft, bbox])
 
   const set = (patch) => setDraft((d) => ({ ...d, ...patch }))
   const toggleAmen = (id) => set({ amen: draft.amen.includes(id) ? draft.amen.filter((a) => a !== id) : [...draft.amen, id] })
