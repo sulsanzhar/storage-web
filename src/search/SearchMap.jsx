@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { Check, Minus, Navigation, Plus } from 'lucide-react'
+import { Check, Minus, Navigation, Plus, X } from 'lucide-react'
 import { formatPrice } from '../app/spaceFit'
 import { computeBboxFromPanZoom, projectLatLng } from './mappers'
 
@@ -72,8 +72,6 @@ export default function SearchMap({ listings, selectedId, hoverId, onSelect, onO
     emitMoved(pan, nextZoom)
   }
 
-  const selectedCoords = selected ? coordsOf(selected) : null
-
   return (
     <div className="smap">
       <div
@@ -109,18 +107,22 @@ export default function SearchMap({ listings, selectedId, hoverId, onSelect, onO
               </button>
             )
           })}
-          {selected && selectedCoords && selectedCoords[0] >= 3 && selectedCoords[0] <= 97 && (
-            <div className="smap__popup" style={{ left: `${selectedCoords[0]}%`, top: `${selectedCoords[1]}%` }}>
-              {selected.img && <img src={selected.img} alt="" />}
-              <div>
-                <strong>{selected.title}</strong>
-                <small>{formatPrice(selected.price)} ₸ / мес{selected.km !== null ? ` · ${selected.km} км` : ''}</small>
-              </div>
-              <button className="btn btn--primary btn--xs" onClick={() => onOpen(selected)}>Смотреть</button>
-            </div>
-          )}
         </div>
       </div>
+
+      {selected && (
+        <div className="smap__popup">
+          {selected.img && <img src={selected.img} alt="" />}
+          <div>
+            <strong>{selected.title}</strong>
+            <small>{formatPrice(selected.price)} ₸ / мес{selected.km !== null ? ` · ${selected.km} км` : ''}</small>
+          </div>
+          <button className="btn btn--primary btn--xs" onClick={() => onOpen(selected)}>Смотреть</button>
+          <button className="smap__popup-close" aria-label="Закрыть превью" onClick={() => onSelect(null)}>
+            <X size={14} />
+          </button>
+        </div>
+      )}
 
       <label className="smap__toggle">
         <input type="checkbox" checked={searchOnMove} onChange={(e) => setSearchOnMove(e.target.checked)} />
