@@ -195,6 +195,7 @@ function ChatWindow({ chat, onBack }) {
   const fileRef = useRef(null)
   const draftTimerRef = useRef(null)
   const typingTimerRef = useRef(null)
+  const lastTypingSentRef = useRef(0)
   const rawListing = chat.listingId && !Number.isNaN(Number(chat.listingId)) ? getListing(Number(chat.listingId)) : null
   const listing = rawListing ? details(rawListing) : null
   const isNew = !(chat.messages || []).some((m) => m.from !== 'system')
@@ -222,9 +223,25 @@ function ChatWindow({ chat, onBack }) {
     setDraft(val)
     patch((c) => ({ ...c, draft: val }))
 
-    sendTyping?.(chat.id, val.trim().length > 0)
-    clearTimeout(typingTimerRef.current)
-    typingTimerRef.current = setTimeout(() => sendTyping?.(chat.id, false), 2200)
+    const hasText = val.trim().length > 0
+    if (hasText) {
+      const now = Date.now()
+      if (now - lastTypingSentRef.current >= 1500) {
+        lastTypingSentRef.current = now
+        sendTyping?.(chat.id, true)
+      }
+      clearTimeout(typingTimerRef.current)
+      typingTimerRef.current = setTimeout(() => {
+        lastTypingSentRef.current = 0
+        sendTyping?.(chat.id, false)
+      }, 2200)
+    } else {
+      clearTimeout(typingTimerRef.current)
+      if (lastTypingSentRef.current > 0) {
+        lastTypingSentRef.current = 0
+        sendTyping?.(chat.id, false)
+      }
+    }
 
     clearTimeout(draftTimerRef.current)
     draftTimerRef.current = setTimeout(() => {
@@ -239,20 +256,26 @@ function ChatWindow({ chat, onBack }) {
     if (sending) return
 
     setSending(true)
+    lastTypingSentRef.current = 0
     sendTyping?.(chat.id, false)
     clearTimeout(draftTimerRef.current)
 
     try {
       const saved = await sendMessage(chat.id, { text, file })
-      patch((c) => {
-        const exists = c.messages.some((m) => m.id === saved.id)
-        return {
-          ...c,
-          messages: exists ? c.messages : [...c.messages, saved],
-          time: saved.time || 'сейчас',
-          draft: file ? c.draft : '',
-        }
-      })
+      setChats((all) =>
+        all
+          .map((c) => {
+            if (c.id !== chat.id) return c
+            const exists = c.messages.some((m) => m.id === saved.id)
+            return {
+              ...c,
+              messages: exists ? c.messages : [...c.messages, saved],
+              time: saved.time || 'сейчас',
+              draft: file ? c.draft : '',
+            }
+          })
+          .sort((a, b) => (a.id === chat.id ? -1 : b.id === chat.id ? 1 : 0)),
+      )
       if (!file) setDraft('')
     } catch (err) {
       toast(err.message || 'Не удалось отправить сообщение')
@@ -432,6 +455,7 @@ export default function MessagesPage() {
       })
       .catch((err) => {
         toast(err.message || 'Не удалось открыть диалог')
+        setParams({}, { replace: true })
       })
   }, [listingParam, booked, setChats, setParams, toast])
 
