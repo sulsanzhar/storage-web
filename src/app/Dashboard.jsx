@@ -398,7 +398,7 @@ export default function Dashboard({ user, lang, onLang, onLogout, onUpdateUser, 
         <Route path="/notifications" element={<NotificationsPage />} />
         <Route path="/create" element={<CreateRoute />} />
         <Route path="/create/done" element={<ModerationDone />} />
-        <Route path="/moderation" element={currentRoleFromToken() === 'ADMIN' ? <ModerationPage /> : <Navigate to="/" replace />} />
+        <Route path="/moderation" element={['ADMIN', 'MODERATOR'].includes(currentRoleFromToken()) ? <ModerationPage /> : <Navigate to="/" replace />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
       <Footer lang={lang} onLang={onLang} />

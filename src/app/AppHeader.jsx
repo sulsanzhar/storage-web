@@ -122,7 +122,7 @@ export default function AppHeader({ user, lang, onLang, notifications, notifUnre
                   <Link role="menuitem" to="/profile" onClick={close}><User size={16} /> Профиль</Link>
                   <Link role="menuitem" to="/messages" onClick={close}><MessageSquare size={16} /> Сообщения</Link>
                   <Link role="menuitem" to="/settings" onClick={close}><Settings size={16} /> Настройки</Link>
-                  {currentRoleFromToken() === 'ADMIN' && <Link role="menuitem" to="/moderation" onClick={close}><ShieldCheck size={16} /> Модерация</Link>}
+                  {['ADMIN', 'MODERATOR'].includes(currentRoleFromToken()) && <Link role="menuitem" to="/moderation" onClick={close}><ShieldCheck size={16} /> Модерация</Link>}
                   <button role="menuitem" className="pop__danger" onClick={onLogout}><LogOut size={16} /> Выйти</button>
                 </div>
               )}
