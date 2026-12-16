@@ -7,8 +7,10 @@ import { hasAccessToken } from '../api/client'
 import { fetchMyRentals } from '../api/rentals'
 import { daysBetween, daysLabel, details, fmtDate, getListing, rentalStatus, todayIso } from '../pages/rentalData'
 import place1 from '../assets/place-1.jpg'
+import { useI18n } from '../i18n'
 
 export default function MyRentals({ onOpenAi }) {
+  const { t } = useI18n()
   const { rentals } = useStore()
   const navigate = useNavigate()
   const [remoteRentals, setRemoteRentals] = useState(null)
@@ -53,17 +55,17 @@ export default function MyRentals({ onOpenAi }) {
       <div className="container">
         <header className="section-head section-head--row">
           <div>
-            <h2>Мои аренды</h2>
-            <p>Активные места хранения, сроки и доступ — всё в одном месте.</p>
+            <h2>{t('rentals.title')}</h2>
+            <p>{t('rentals.sub')}</p>
           </div>
           <div className="row-gap">
-            <button className="btn btn--outline" onClick={onOpenAi}><Sparkles size={17} className="text-violet" /> Подобрать ещё место</button>
-            <Link to="/profile" className="btn btn--outline">Все аренды <ArrowRight size={17} /></Link>
+            <button className="btn btn--outline" onClick={onOpenAi}><Sparkles size={17} className="text-violet" /> {t('rentals.pickMore')}</button>
+            <Link to="/profile" className="btn btn--outline">{t('rentals.all')} <ArrowRight size={17} /></Link>
           </div>
         </header>
 
         {items.length === 0 ? (
-          <p className="result__empty">Активных аренд нет. <Link to="/search" className="text-blue">Найти хранилище</Link></p>
+          <p className="result__empty">{t('rentals.empty')} <Link to="/search" className="text-blue">{t('apphero.submit')}</Link></p>
         ) : (
           <div className="rentals">
             {items.map((r) => {
@@ -77,16 +79,16 @@ export default function MyRentals({ onOpenAi }) {
                     <div className="rental__top">
                       <h3>{r.title}</h3>
                       <span className={`status ${urgent ? 'status--warn' : 'status--ok'}`}>
-                        {upcoming ? `С ${fmtDate(r.start)}` : urgent ? `Истекает через ${daysLabel(left)}` : 'Активна'}
+                        {upcoming ? t('hero.fromDate', { date: fmtDate(r.start) }) : urgent ? `${daysLabel(left)}` : t('rentals.active')}
                       </span>
                     </div>
                     <p className="rental__line"><MapPin size={15} /> {r.address}</p>
-                    <p className="rental__line"><CalendarClock size={15} /> Оплачено до {fmtDate(r.end)}</p>
-                    <p className="rental__line"><KeyRound size={15} /> Код доступа: {r.code}</p>
+                    <p className="rental__line"><CalendarClock size={15} /> {t('rentals.paidUntil', { date: fmtDate(r.end) })}</p>
+                    <p className="rental__line"><KeyRound size={15} /> {t('rentals.code', { code: r.code })}</p>
                     <div className="rental__foot">
-                      <p className="price"><strong>{formatPrice(r.price)} ₸</strong> / месяц</p>
+                      <p className="price"><strong>{formatPrice(r.price)} ₸</strong> / {t('common.month')}</p>
                       <button className={`btn btn--sm ${urgent ? 'btn--primary' : 'btn--outline'}`} onClick={() => navigate(`/checkout/${r.listingId}?start=${r.end}&months=1`)}>
-                        <RefreshCw size={15} /> Продлить
+                        <RefreshCw size={15} /> {t('rentals.extend')}
                       </button>
                     </div>
                   </div>

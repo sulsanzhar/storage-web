@@ -8,10 +8,12 @@ import useClickOutside from '../components/useClickOutside'
 import Notifications from './Notifications'
 import { APP_NAV } from './appData'
 import { shortName } from './spaceFit'
+import { useI18n } from '../i18n'
 
 const LANGS = ['RU', 'KZ', 'EN']
 
 export default function AppHeader({ user, lang, onLang, notifications, notifUnread, onReadNotif, onReadAllNotifs, onOpenAi, onLogout }) {
+  const { t, tr } = useI18n()
   const [menu, setMenu] = useState(null)
   const [scrolled, setScrolled] = useState(false)
   const notifRef = useRef(null)
@@ -35,7 +37,7 @@ export default function AppHeader({ user, lang, onLang, notifications, notifUnre
   }, [menu])
 
   const { pathname } = useLocation()
-  const roleLabel = /^\/(profile|settings|notifications)/.test(pathname) ? `${user.role} · Владелец` : user.role
+  const roleLabel = /^\/(profile|settings|notifications)/.test(pathname) ? `${tr(user.role)} · ${t('nav.ownerMode')}` : tr(user.role)
   const toggle = (name) => setMenu((m) => (m === name ? null : name))
   const unread = typeof notifUnread === 'number' ? notifUnread : notifications.filter((n) => n.unread).length
 
@@ -48,9 +50,9 @@ export default function AppHeader({ user, lang, onLang, notifications, notifUnre
           <nav className="header__nav" aria-label="Основная навигация">
             {APP_NAV.map((l) =>
               l.section ? (
-                <Link key={l.label} to={l.to} className="header__link">{l.label}</Link>
+                <Link key={l.label} to={l.to} className="header__link">{tr(l.label)}</Link>
               ) : (
-                <NavLink key={l.label} to={l.to} end={l.end} className={({ isActive }) => `header__link ${isActive || (l.to === '/profile' && /^\/(settings|notifications)/.test(pathname)) ? 'is-active' : ''}`}>{l.label}</NavLink>
+                <NavLink key={l.label} to={l.to} end={l.end} className={({ isActive }) => `header__link ${isActive || (l.to === '/profile' && /^\/(settings|notifications)/.test(pathname)) ? 'is-active' : ''}`}>{tr(l.label)}</NavLink>
               ),
             )}
           </nav>
@@ -74,7 +76,7 @@ export default function AppHeader({ user, lang, onLang, notifications, notifUnre
             </div>
 
             <button className="btn btn--ai" onClick={onOpenAi}>
-              <Sparkles size={17} /> <span>AI ассистент</span>
+              <Sparkles size={17} /> <span>{t('nav.ai')}</span>
             </button>
 
             <div className="pop-wrap" ref={notifRef}>
@@ -116,15 +118,15 @@ export default function AppHeader({ user, lang, onLang, notifications, notifUnre
                       <small>{user.phone}</small>
                     </span>
                   </div>
-                  <Link role="menuitem" to="/profile?tab=rentals" onClick={close}><KeyRound size={16} /> Мои аренды</Link>
-                  <Link role="menuitem" to="/profile?tab=listings" onClick={close}><Plus size={16} /> Мои объявления</Link>
-                  <Link role="menuitem" to="/notifications" onClick={close}><Bell size={16} /> Уведомления</Link>
-                  <Link role="menuitem" to="/profile" onClick={close}><User size={16} /> Профиль</Link>
-                  <Link role="menuitem" to="/messages" onClick={close}><MessageSquare size={16} /> Сообщения</Link>
-                  <Link role="menuitem" to="/settings" onClick={close}><Settings size={16} /> Настройки</Link>
-                  {['ADMIN', 'MODERATOR'].includes(currentRoleFromToken()) && <Link role="menuitem" to="/moderation" onClick={close}><ShieldCheck size={16} /> Модерация</Link>}
-                  {currentRoleFromToken() === 'ADMIN' && <Link role="menuitem" to="/admin" onClick={close}><Settings size={16} /> Админ-панель</Link>}
-                  <button role="menuitem" className="pop__danger" onClick={onLogout}><LogOut size={16} /> Выйти</button>
+                  <Link role="menuitem" to="/profile?tab=rentals" onClick={close}><KeyRound size={16} /> {t('nav.myRentals')}</Link>
+                  <Link role="menuitem" to="/profile?tab=listings" onClick={close}><Plus size={16} /> {t('nav.myListings')}</Link>
+                  <Link role="menuitem" to="/notifications" onClick={close}><Bell size={16} /> {t('nav.notifications')}</Link>
+                  <Link role="menuitem" to="/profile" onClick={close}><User size={16} /> {t('nav.profile')}</Link>
+                  <Link role="menuitem" to="/messages" onClick={close}><MessageSquare size={16} /> {t('nav.messages')}</Link>
+                  <Link role="menuitem" to="/settings" onClick={close}><Settings size={16} /> {t('nav.settings')}</Link>
+                  {['ADMIN', 'MODERATOR'].includes(currentRoleFromToken()) && <Link role="menuitem" to="/moderation" onClick={close}><ShieldCheck size={16} /> {t('nav.moderation')}</Link>}
+                  {currentRoleFromToken() === 'ADMIN' && <Link role="menuitem" to="/admin" onClick={close}><Settings size={16} /> {t('nav.admin')}</Link>}
+                  <button role="menuitem" className="pop__danger" onClick={onLogout}><LogOut size={16} /> {t('nav.logout')}</button>
                 </div>
               )}
             </div>
@@ -142,12 +144,12 @@ export default function AppHeader({ user, lang, onLang, notifications, notifUnre
           </div>
           <nav className="mobile-menu__nav">
             {APP_NAV.map((l) => (
-              <Link key={l.label} to={l.to} onClick={close}>{l.label === 'Главная' && <Home size={16} />}{l.label}</Link>
+              <Link key={l.label} to={l.to} onClick={close}>{l.label === 'Главная' && <Home size={16} />}{tr(l.label)}</Link>
             ))}
           </nav>
           <div className="mobile-menu__actions">
-            <button className="btn btn--ai" onClick={() => { close(); onOpenAi() }}><Sparkles size={17} /> AI ассистент</button>
-            <button className="btn btn--outline" onClick={onLogout}><LogOut size={17} /> Выйти</button>
+            <button className="btn btn--ai" onClick={() => { close(); onOpenAi() }}><Sparkles size={17} /> {t('nav.ai')}</button>
+            <button className="btn btn--outline" onClick={onLogout}><LogOut size={17} /> {t('nav.logout')}</button>
           </div>
         </div>
       </header>

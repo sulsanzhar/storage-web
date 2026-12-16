@@ -6,16 +6,18 @@ import Icon from '../components/Icon'
 import { searchListings } from '../api/catalog'
 import { mapCardDtoToListing } from '../search/mappers'
 import { formatPrice } from '../app/spaceFit'
+import { useI18n } from '../i18n'
 
 export function PlaceCard({ place, liked, onLike }) {
+  const { t, tr } = useI18n()
   return (
     <article className="place">
       <div className="place__media">
         <img src={place.img} alt={place.title} loading="lazy" />
-        <span className="tag"><Icon name={place.typeIcon} size={13} /> {place.type}</span>
+        <span className="tag"><Icon name={place.typeIcon} size={13} /> {tr(place.type)}</span>
         <button
           className={`like ${liked ? 'is-liked' : ''}`}
-          aria-label={liked ? 'Убрать из избранного' : 'Добавить в избранное'}
+          aria-label={liked ? t('listing.inFav') : t('listing.toFav')}
           aria-pressed={liked}
           onClick={() => onLike(place.id)}
         >
@@ -27,10 +29,10 @@ export function PlaceCard({ place, liked, onLike }) {
         <p className="place__addr"><MapPin size={15} /> {place.address}</p>
         <div className="place__tags">
           <span className="chip chip--blue"><Scan size={12} /> {place.size}</span>
-          <span className="chip"><Icon name={place.typeIcon} size={12} /> {place.type}</span>
+          <span className="chip"><Icon name={place.typeIcon} size={12} /> {tr(place.type)}</span>
         </div>
         <div className="place__foot">
-          <p className="price"><strong>{place.price} ₸</strong> / месяц</p>
+          <p className="price"><strong>{place.price} ₸</strong> / {t('common.month')}</p>
           <p className="rating"><Star size={15} /> <strong>{place.rating}</strong> · {place.reviews}</p>
         </div>
       </div>
@@ -39,6 +41,7 @@ export function PlaceCard({ place, liked, onLike }) {
 }
 
 export function Popular({ liked, onLike }) {
+  const { t } = useI18n()
   const [places, setPlaces] = useState(PLACES)
 
   useEffect(() => {
@@ -73,10 +76,10 @@ export function Popular({ liked, onLike }) {
       <div className="container">
         <header className="section-head section-head--row">
           <div>
-            <h2>Популярные места для хранения</h2>
-            <p>Помещения с лучшим рейтингом и отзывами арендаторов в Алматы.</p>
+            <h2>{t('popular.title')}</h2>
+            <p>{t('popular.sub')}</p>
           </div>
-          <Link to="/search" className="btn btn--outline">Смотреть все помещения <ArrowRight size={17} /></Link>
+          <Link to="/search" className="btn btn--outline">{t('popular.all')} <ArrowRight size={17} /></Link>
         </header>
         <div className="grid grid--3">
           {places.map((p) => (
@@ -89,26 +92,27 @@ export function Popular({ liked, onLike }) {
 }
 
 export function HowItWorks() {
+  const { t } = useI18n()
   return (
     <section className="section section--how" id="how">
       <div className="container">
         <header className="section-head section-head--center">
-          <span className="pill pill--blue"><User size={13} /> Для арендатора</span>
-          <h2>Как работает Storage Spaces</h2>
-          <p>Четыре простых шага — от поиска до доступа к месту хранения.</p>
+          <span className="pill pill--blue"><User size={13} /> {t('how.badge')}</span>
+          <h2>{t('how.title')}</h2>
+          <p>{t('how.sub')}</p>
         </header>
         <ol className="steps">
           {TENANT_STEPS.map((s, i) => (
             <li key={s.title} className="step">
               <div className="step__num"><span>{i + 1}</span><i /></div>
-              <span className="step__label"><Icon name={s.icon} size={16} /> Шаг {i + 1}</span>
-              <h3>{s.title}</h3>
-              <p>{s.text}</p>
+              <span className="step__label"><Icon name={s.icon} size={16} /> {t('how.step', { n: i + 1 })}</span>
+              <h3>{t(`how.${i}.title`)}</h3>
+              <p>{t(`how.${i}.text`)}</p>
             </li>
           ))}
         </ol>
         <div className="center">
-          <a href="#top" className="btn btn--primary"><Search size={18} /> Найти помещение</a>
+          <a href="#top" className="btn btn--primary"><Search size={18} /> {t('hero.findBtn')}</a>
         </div>
       </div>
     </section>

@@ -25,12 +25,13 @@ import {
   uploadAvatar,
 } from '../api/auth'
 import { saveNotificationSettings } from '../api/notifications'
+import { useI18n } from '../i18n'
 
 const TABS = [
-  { id: 'personal', label: 'Личные данные', Icon: User },
-  { id: 'security', label: 'Безопасность', Icon: Lock },
-  { id: 'notifications', label: 'Уведомления', Icon: Bell },
-  { id: 'payouts', label: 'Реквизиты для выплат', Icon: Wallet },
+  { id: 'personal', labelKey: 'settings.personal', Icon: User },
+  { id: 'security', labelKey: 'settings.security', Icon: Lock },
+  { id: 'notifications', labelKey: 'settings.notifications', Icon: Bell },
+  { id: 'payouts', labelKey: 'settings.payouts', Icon: Wallet },
 ]
 
 const CITIES = ['Алматы', 'Астана', 'Шымкент', 'Караганда', 'Актобе', 'Атырау', 'Павлодар', 'Усть-Каменогорск']
@@ -800,21 +801,22 @@ function PayoutsTab() {
 }
 
 export default function SettingsPage() {
+  const { t } = useI18n()
   const [params, setParams] = useSearchParams()
-  const tab = useMemo(() => (TABS.some((t) => t.id === params.get('tab')) ? params.get('tab') : 'personal'), [params])
+  const tab = useMemo(() => (TABS.some((tb) => tb.id === params.get('tab')) ? params.get('tab') : 'personal'), [params])
 
   return (
     <ProfileShell>
       <div className="profile__head">
         <div>
-          <h1>Настройки</h1>
-          <p>Профиль, безопасность, уведомления и реквизиты для выплат</p>
+          <h1>{t('nav.settings')}</h1>
+          <p>{t('settings.personal')} · {t('settings.security')} · {t('settings.notifications')}</p>
         </div>
       </div>
       <div className="ptabs" role="tablist">
-        {TABS.map((t) => (
-          <button key={t.id} role="tab" aria-selected={tab === t.id} className={tab === t.id ? 'is-active' : ''} onClick={() => setParams({ tab: t.id }, { replace: true })}>
-            <t.Icon size={18} /> {t.label}
+        {TABS.map((tb) => (
+          <button key={tb.id} role="tab" aria-selected={tab === tb.id} className={tab === tb.id ? 'is-active' : ''} onClick={() => setParams({ tab: tb.id }, { replace: true })}>
+            <tb.Icon size={18} /> {t(tb.labelKey)}
           </button>
         ))}
       </div>

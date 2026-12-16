@@ -20,6 +20,7 @@ import SearchPage from './search/SearchPage'
 import { fetchMe, logoutSession } from './api/auth'
 import { clearTokens, hasAccessToken, setUnauthorizedHandler } from './api/client'
 import { loadGuestFavorites, saveGuestFavorites } from './api/favorites'
+import { I18nProvider, useI18n } from './i18n'
 
 const LAST_PHONE_KEY = 'storage-spaces-last-phone'
 
@@ -107,8 +108,8 @@ function Landing({ lang, onLang, onAuth, liked, onLike }) {
   )
 }
 
-export default function App() {
-  const [lang, setLang] = useState('RU')
+function AppInner() {
+  const { lang, setLang } = useI18n()
   const [user, setUser] = useState(null)
   const [authReady, setAuthReady] = useState(() => !hasAccessToken())
   const [authMode, setAuthMode] = useState(null)
@@ -336,5 +337,13 @@ export default function App() {
         />
       </div>
     </ToastProvider>
+  )
+}
+
+export default function App() {
+  return (
+    <I18nProvider>
+      <AppInner />
+    </I18nProvider>
   )
 }

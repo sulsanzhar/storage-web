@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { Check, ChevronDown } from 'lucide-react'
+import { useI18n } from '../i18n'
 
 export default function Dropdown({ icon, label, value, options, onChange, className = '', inline = false }) {
+  const { tr } = useI18n()
   const [open, setOpen] = useState(false)
   const ref = useRef(null)
 
@@ -26,7 +28,7 @@ export default function Dropdown({ icon, label, value, options, onChange, classN
         <span className="field__body">
           {label && <span className="field__label">{label}</span>}
           <span className="field__value">
-            {value}
+            {tr(value)}
             {inline && <ChevronDown size={16} className="field__chev" />}
           </span>
         </span>
@@ -46,7 +48,7 @@ export default function Dropdown({ icon, label, value, options, onChange, classN
                   setOpen(false)
                 }}
               >
-                {o}
+                {tr(o)}
                 {o === value && <Check size={16} />}
               </button>
             </li>

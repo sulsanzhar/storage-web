@@ -21,6 +21,7 @@ import {
   saveChatDraft,
   sendMessage,
 } from '../api/chats'
+import { useI18n } from '../i18n'
 
 const MONTHS_GEN = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря']
 
@@ -64,6 +65,7 @@ function ProtectedImage({ src, alt, onLoad }) {
 }
 
 function ChatList({ chats, activeId, onOpen, onCompose }) {
+  const { t } = useI18n()
   const [q, setQ] = useState('')
   const [tab, setTab] = useState('all')
   const unreadTotal = chats.filter((c) => !c.archived).reduce((n, c) => n + (c.unread || 0), 0)
@@ -80,20 +82,20 @@ function ChatList({ chats, activeId, onOpen, onCompose }) {
   return (
     <aside className="chats">
       <div className="chats__head">
-        <h1>Сообщения {unreadTotal > 0 && <span className="pmenu__badge">{unreadTotal}</span>}</h1>
-        <button className="icon-btn" aria-label="Новое сообщение" onClick={onCompose}><Pencil size={17} /></button>
+        <h1>{t('msg.title')} {unreadTotal > 0 && <span className="pmenu__badge">{unreadTotal}</span>}</h1>
+        <button className="icon-btn" aria-label={t('msg.title')} onClick={onCompose}><Pencil size={17} /></button>
       </div>
       <label className="chats__search">
         <Search size={18} />
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Поиск по сообщениям и людям" />
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('msg.searchPh')} />
       </label>
       <div className="chats__tabs" role="tablist">
-        <button role="tab" aria-selected={tab === 'all'} className={tab === 'all' ? 'is-active' : ''} onClick={() => setTab('all')}>Все</button>
-        <button role="tab" aria-selected={tab === 'unread'} className={tab === 'unread' ? 'is-active' : ''} onClick={() => setTab('unread')}>Непрочитанные <span>{unreadChats}</span></button>
-        <button role="tab" aria-selected={tab === 'archive'} className={tab === 'archive' ? 'is-active' : ''} onClick={() => setTab('archive')}>Архив</button>
+        <button role="tab" aria-selected={tab === 'all'} className={tab === 'all' ? 'is-active' : ''} onClick={() => setTab('all')}>{t('msg.all')}</button>
+        <button role="tab" aria-selected={tab === 'unread'} className={tab === 'unread' ? 'is-active' : ''} onClick={() => setTab('unread')}>{t('msg.unread')} <span>{unreadChats}</span></button>
+        <button role="tab" aria-selected={tab === 'archive'} className={tab === 'archive' ? 'is-active' : ''} onClick={() => setTab('archive')}>{t('msg.archive')}</button>
       </div>
       <ul className="chats__list">
-        {list.length === 0 && <li className="chats__empty">{q ? 'Ничего не найдено' : tab === 'archive' ? 'В архиве пусто' : 'Нет диалогов'}</li>}
+        {list.length === 0 && <li className="chats__empty">{q ? t('msg.notFound') : tab === 'archive' ? t('msg.archiveEmpty') : t('msg.empty')}</li>}
         {list.map((c) => (
           <li key={c.id}>
             <button className={`citem ${c.id === activeId ? 'is-active' : ''} ${c.unread ? 'is-unread' : ''}`} onClick={() => onOpen(c.id)}>

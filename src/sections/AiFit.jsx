@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { ArrowRight, Box, Search, Send, Sparkles } from 'lucide-react'
+import { useI18n } from '../i18n'
 
 const NUMBER_WORDS = {
   один: 1, одна: 1, одно: 1, два: 2, две: 2, пара: 2, три: 3, четыре: 4, пять: 5,
@@ -75,6 +76,7 @@ function analyze(text) {
 const SAMPLE = '8 коробок, велосипед, зимние шины и два чемодана.'
 
 export default function AiFit() {
+  const { t } = useI18n()
   const [draft, setDraft] = useState(SAMPLE)
   const [query, setQuery] = useState(SAMPLE)
   const result = useMemo(() => analyze(query), [query])
@@ -90,18 +92,15 @@ export default function AiFit() {
         <div className="ai">
           <div className="ai__intro">
             <span className="pill pill--white"><Sparkles size={14} /> AI Space Fit</span>
-            <h2>Не знаете, сколько места вам нужно?</h2>
-            <p>
-              Расскажите AI Space Fit, какие вещи планируете хранить, и система поможет определить
-              приблизительно необходимую площадь помещения.
-            </p>
+            <h2>{t('aifit.title')}</h2>
+            <p>{t('aifit.sub')}</p>
             <ol className="ai__steps">
-              <li>Опишите вещи обычными словами</li>
-              <li>AI оценит объём и площадь</li>
-              <li>Сразу смотрите подходящие помещения</li>
+              <li>{t('aifit.s1')}</li>
+              <li>{t('aifit.s2')}</li>
+              <li>{t('aifit.s3')}</li>
             </ol>
             <a href="#ai-input" className="btn btn--white">
-              <Sparkles size={18} /> Подобрать размер
+              <Sparkles size={18} /> {t('aifit.pickBtn')}
             </a>
           </div>
 
@@ -110,27 +109,27 @@ export default function AiFit() {
               <span className="ai-dot ai-dot--xl"><Sparkles size={18} /></span>
               <span>
                 <strong>AI Space Fit</strong>
-                <small>Помощник по подбору размера</small>
+                <small>{t('aifit.cardSub')}</small>
               </span>
-              <span className="online">Онлайн</span>
+              <span className="online">{t('aifit.online')}</span>
             </div>
 
             <form onSubmit={submit}>
-              <label htmlFor="ai-input" className="ai__label">Что вы хотите хранить?</label>
+              <label htmlFor="ai-input" className="ai__label">{t('aifit.inputLabel')}</label>
               <div className="ai__input">
                 <input
                   id="ai-input"
                   value={draft}
                   onChange={(e) => setDraft(e.target.value)}
-                  placeholder="Например: 5 коробок, диван и велосипед"
+                  placeholder={t('aifit.placeholder')}
                 />
-                <button type="submit" aria-label="Рассчитать размер"><Send size={18} /></button>
+                <button type="submit" aria-label={t('aifit.pickBtn')}><Send size={18} /></button>
               </div>
             </form>
 
             {result ? (
               <>
-                <p className="ai__label">AI распознал</p>
+                <p className="ai__label">{t('aifit.recognized')}</p>
                 <ul className="ai__chips">
                   {result.found.map((f, i) => (
                     <li key={i}>{f.box ? <Box size={13} /> : <span className="dot" />}{f.label}</li>
@@ -138,9 +137,8 @@ export default function AiFit() {
                 </ul>
 
                 <div className="ai__result">
-                  <span className="ai__result-label"><Sparkles size={15} /> Рекомендуемый размер</span>
-                  <strong>около {result.low}–{result.high} м²</strong>
-                  <p>Подойдёт {result.low <= 4 ? 'кладовая или мини-бокс' : result.low <= 10 ? 'небольшой склад или гараж' : 'гараж или складское помещение'}. Учтён запас ~15% для удобного доступа к вещам.</p>
+                  <span className="ai__result-label"><Sparkles size={15} /> {t('aifit.recSize')}</span>
+                  <strong>{t('aifit.aboutSize', { low: result.low, high: result.high })}</strong>
                   <div className="ai__scale">
                     {RANGES.map((r, i) => (
                       <div key={r.label} className={i === result.range ? 'is-active' : ''}>
@@ -153,16 +151,13 @@ export default function AiFit() {
 
                 <div className="ai__foot">
                   <a href="#popular" className="btn btn--primary btn--sm">
-                    <Search size={17} /> Найти помещения {result.low}–{result.high} м² <ArrowRight size={17} />
+                    <Search size={17} /> {t('aifit.findPlaces', { low: result.low, high: result.high })} <ArrowRight size={17} />
                   </a>
-                  <span>{result.matches} {plural(result.matches, ['подходящее место', 'подходящих места', 'подходящих мест'])} рядом</span>
+                  <span>{t('aifit.nearby', { n: result.matches })}</span>
                 </div>
               </>
             ) : (
-              <p className="ai__empty">
-                Не удалось распознать вещи. Попробуйте перечислить их через запятую — например:
-                «10 коробок, шкаф, холодильник».
-              </p>
+              <p className="ai__empty">{t('aifit.empty')}</p>
             )}
           </div>
         </div>

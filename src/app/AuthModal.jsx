@@ -3,6 +3,7 @@ import { ArrowLeft, Eye, EyeOff, KeyRound, Loader2, Lock, Phone, User, X } from 
 import Modal from '../components/Modal'
 import Logo from '../components/Logo'
 import { loginByPhone, registerByPhone, requestSms, resetPasswordConfirm } from '../api/auth'
+import { useI18n } from '../i18n'
 
 const ROLES = ['Арендатор', 'Владелец']
 
@@ -20,6 +21,7 @@ function formatPhone(raw) {
 }
 
 export default function AuthModal({ mode, onMode, onClose, onAuth }) {
+  const { t } = useI18n()
   const [name, setName] = useState('')
   const [phone, setPhone] = useState('')
   const [password, setPassword] = useState('')
@@ -92,23 +94,23 @@ export default function AuthModal({ mode, onMode, onClose, onAuth }) {
 
   return (
     <Modal open={!!mode} onClose={onClose} labelledBy="auth-title" className="auth">
-      <button className="modal__close" onClick={onClose} aria-label="Закрыть"><X size={18} /></button>
+      <button className="modal__close" onClick={onClose} aria-label={t('common.close')}><X size={18} /></button>
       <Logo />
       <h2 id="auth-title">
-        {isReset ? 'Восстановление пароля' : isSignup ? 'Создайте аккаунт' : 'С возвращением'}
+        {isReset ? t('auth.resetTitle') : isSignup ? t('auth.signupTitle') : t('auth.welcome')}
       </h2>
       <p className="auth__sub">
         {isReset
-          ? 'Подтвердите номер телефона по SMS и задайте новый пароль.'
+          ? t('auth.resetSub')
           : isSignup
-            ? 'Арендуйте места для хранения или сдавайте свои — в одном аккаунте.'
-            : 'Войдите по паролю или перейдите к входу по SMS.'}
+            ? t('auth.signupSub')
+            : t('auth.loginSub')}
       </p>
 
       {!isReset ? (
         <div className="auth__tabs" role="tablist">
-          <button role="tab" aria-selected={isSignup} className={isSignup ? 'is-active' : ''} onClick={() => { onMode('signup'); setError('') }}>Регистрация</button>
-          <button role="tab" aria-selected={!isSignup} className={!isSignup ? 'is-active' : ''} onClick={() => { onMode('login'); setError('') }}>Вход</button>
+          <button role="tab" aria-selected={isSignup} className={isSignup ? 'is-active' : ''} onClick={() => { onMode('signup'); setError('') }}>{t('nav.signup')}</button>
+          <button role="tab" aria-selected={!isSignup} className={!isSignup ? 'is-active' : ''} onClick={() => { onMode('login'); setError('') }}>{t('nav.login')}</button>
         </div>
       ) : (
         <button type="button" className="login__back" onClick={() => { onMode('login'); setResetStage('phone'); setError('') }}>

@@ -3,8 +3,10 @@ import { Bell, Check, LogOut, MessageSquare, Phone, Settings, User } from 'lucid
 import Avatar from '../components/Avatar'
 import { CornerOrnament } from '../components/Ornament'
 import { useStore } from '../app/store'
+import { useI18n } from '../i18n'
 
 export default function ProfileShell({ children }) {
+  const { t } = useI18n()
   const { user, chats, notifUnread, logout } = useStore()
   const unreadChats = chats.reduce((n, c) => n + (c.archived ? 0 : c.unread), 0)
 
@@ -21,17 +23,17 @@ export default function ProfileShell({ children }) {
               <small>{user.phone}</small>
             </div>
             <div className="pcard__badges">
-              <span className="pbadge pbadge--green"><Phone size={13} /> Телефон <Check size={12} strokeWidth={3} /></span>
+              <span className="pbadge pbadge--green"><Phone size={13} /> {t('profile.phoneVerified')} <Check size={12} strokeWidth={3} /></span>
               <span className="pbadge">★ {user.rating ?? 4.9}</span>
             </div>
           </div>
-          <nav className="pmenu" aria-label="Профиль">
-            <NavLink to="/profile" className={({ isActive }) => (isActive ? 'is-active' : '')}><User size={19} /> Мой профиль</NavLink>
-            <NavLink to="/messages"><MessageSquare size={19} /> Сообщения {unreadChats > 0 && <span className="pmenu__badge">{unreadChats}</span>}</NavLink>
-            <NavLink to="/notifications" className={({ isActive }) => (isActive ? 'is-active' : '')}><Bell size={19} /> Уведомления {notifUnread > 0 && <span className="pmenu__badge">{notifUnread}</span>}</NavLink>
-            <NavLink to="/settings" className={({ isActive }) => (isActive ? 'is-active' : '')}><Settings size={19} /> Настройки</NavLink>
+          <nav className="pmenu" aria-label={t('nav.profile')}>
+            <NavLink to="/profile" className={({ isActive }) => (isActive ? 'is-active' : '')}><User size={19} /> {t('profile.myProfile')}</NavLink>
+            <NavLink to="/messages"><MessageSquare size={19} /> {t('nav.messages')} {unreadChats > 0 && <span className="pmenu__badge">{unreadChats}</span>}</NavLink>
+            <NavLink to="/notifications" className={({ isActive }) => (isActive ? 'is-active' : '')}><Bell size={19} /> {t('nav.notifications')} {notifUnread > 0 && <span className="pmenu__badge">{notifUnread}</span>}</NavLink>
+            <NavLink to="/settings" className={({ isActive }) => (isActive ? 'is-active' : '')}><Settings size={19} /> {t('nav.settings')}</NavLink>
             <hr />
-            <button onClick={logout}><LogOut size={19} /> Выйти</button>
+            <button onClick={logout}><LogOut size={19} /> {t('nav.logout')}</button>
           </nav>
         </aside>
         <div className="profile__main">{children}</div>

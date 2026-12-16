@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { AlertCircle, ArrowLeft, Check, KeyRound, Loader2, Lock, Phone, Send } from 'lucide-react'
 import Icon from '../components/Icon'
 import { loginByPhone, requestSms, socialLogin, verifySms } from '../api/auth'
+import { useI18n } from '../i18n'
 
 function formatPhone(raw) {
   let d = raw.replace(/\D/g, '')
@@ -31,6 +32,7 @@ function AppleMark() {
 }
 
 export default function LoginPage({ lastPhone, onLogin, onOpenRegister }) {
+  const { t } = useI18n()
   const [params] = useSearchParams()
   const out = params.get('out')
   const [method, setMethod] = useState('sms')
@@ -146,8 +148,8 @@ export default function LoginPage({ lastPhone, onLogin, onOpenRegister }) {
           <span className="logo__mark"><Icon name="garage" size={20} /></span>
           <span><b>Storage</b><b>Spaces</b></span>
         </Link>
-        <h1>Места для хранения рядом с домом</h1>
-        <p>Гаражи, кладовые и боксы от владельцев. Бронь, переписка и квитанции — в одном кабинете.</p>
+        <h1>{t('login.sideTitle')}</h1>
+        <p>{t('login.sideSub')}</p>
       </aside>
 
       <main className="login__main">
@@ -175,7 +177,7 @@ export default function LoginPage({ lastPhone, onLogin, onOpenRegister }) {
                 className={method === 'sms' ? 'is-active' : ''}
                 onClick={() => { setMethod('sms'); setError('') }}
               >
-                По SMS-коду
+                {t('login.bySms')}
               </button>
               <button
                 type="button"
@@ -184,17 +186,17 @@ export default function LoginPage({ lastPhone, onLogin, onOpenRegister }) {
                 className={method === 'password' ? 'is-active' : ''}
                 onClick={() => { setMethod('password'); setError('') }}
               >
-                По паролю
+                {t('login.byPass')}
               </button>
             </div>
           )}
 
           {stage === 'phone' && method === 'sms' ? (
             <form onSubmit={requestCode} noValidate>
-              <h2>Вход в Storage Spaces</h2>
-              <p className="login__sub">По номеру телефона — пришлём код в SMS (режим: {providerMode})</p>
+              <h2>{t('login.title')}</h2>
+              <p className="login__sub">{t('login.smsSub', { mode: providerMode })}</p>
               <label className="ffield">
-                <span className="ffield__label">Номер телефона</span>
+                <span className="ffield__label">{t('login.phone')}</span>
                 <span className={`input ${error ? 'is-error' : ''}`}>
                   <Phone size={18} />
                   <input
@@ -208,22 +210,22 @@ export default function LoginPage({ lastPhone, onLogin, onOpenRegister }) {
                 {error && <small className="ffield__error">{error}</small>}
               </label>
               <button type="submit" className="btn btn--primary btn--block" disabled={busy === 'request'}>
-                {busy === 'request' ? <><Loader2 size={18} className="spin" /> Отправляем…</> : 'Получить код по SMS'}
+                {busy === 'request' ? <><Loader2 size={18} className="spin" /> {t('login.sending')}</> : t('login.getSms')}
               </button>
             </form>
           ) : stage === 'phone' && method === 'password' ? (
             <form onSubmit={loginPassword} noValidate>
-              <h2>Вход по паролю</h2>
+              <h2>{t('login.passTitle')}</h2>
               <p className="login__sub">Тестовые аккаунты: +7 701 234 56 78 (арендатор) или +7 701 555 56 78 (владелец), пароль Password123!</p>
               <label className="ffield">
-                <span className="ffield__label">Номер телефона</span>
+                <span className="ffield__label">{t('login.phone')}</span>
                 <span className={`input ${error ? 'is-error' : ''}`}>
                   <Phone size={18} />
                   <input value={phone} onChange={(e) => { setPhone(formatPhone(e.target.value)); setError('') }} inputMode="tel" autoComplete="tel" />
                 </span>
               </label>
               <label className="ffield">
-                <span className="ffield__label">Пароль</span>
+                <span className="ffield__label">{t('login.password')}</span>
                 <span className={`input ${error ? 'is-error' : ''}`}>
                   <Lock size={18} />
                   <input type="password" value={password} onChange={(e) => { setPassword(e.target.value); setError('') }} autoComplete="current-password" />
@@ -231,14 +233,14 @@ export default function LoginPage({ lastPhone, onLogin, onOpenRegister }) {
                 {error && <small className="ffield__error">{error}</small>}
               </label>
               <button type="submit" className="btn btn--primary btn--block" disabled={busy === 'password'}>
-                {busy === 'password' ? <><Loader2 size={18} className="spin" /> Входим…</> : 'Войти'}
+                {busy === 'password' ? <><Loader2 size={18} className="spin" /> {t('login.signingIn')}</> : t('nav.login')}
               </button>
             </form>
           ) : (
             <form onSubmit={verify} noValidate>
-              <button type="button" className="login__back" onClick={() => { setStage('phone'); setError('') }}><ArrowLeft size={16} /> Изменить номер</button>
-              <h2>Введите код из SMS</h2>
-              <p className="login__sub">Отправили на {phone}</p>
+              <button type="button" className="login__back" onClick={() => { setStage('phone'); setError('') }}><ArrowLeft size={16} /> {t('login.changePhone')}</button>
+              <h2>{t('login.enterCode')}</h2>
+              <p className="login__sub">{t('login.sentTo', { phone })}</p>
               <div className="otp" role="group" aria-label="Код из SMS">
                 {code.map((c, i) => (
                   <input
@@ -259,24 +261,24 @@ export default function LoginPage({ lastPhone, onLogin, onOpenRegister }) {
               )}
               {error && <small className="ffield__error">{error}</small>}
               <button type="submit" className="btn btn--primary btn--block" disabled={busy === 'sms'}>
-                {busy === 'sms' ? <><Loader2 size={18} className="spin" /> Входим…</> : 'Войти'}
+                {busy === 'sms' ? <><Loader2 size={18} className="spin" /> {t('login.signingIn')}</> : t('nav.login')}
               </button>
               <button type="button" className="login__resend" disabled={timer > 0 || busy === 'request'} onClick={requestCode}>
-                {timer > 0 ? `Отправить код повторно через ${timer} с` : 'Отправить код повторно'}
+                {timer > 0 ? t('login.resendIn', { sec: timer }) : t('login.resend')}
               </button>
             </form>
           )}
 
-          <div className="login__or"><span>или</span></div>
+          <div className="login__or"><span>{t('login.or')}</span></div>
           <div className="login__social">
             <button className="btn btn--outline btn--block" onClick={() => social('google')} disabled={!!busy}>
-              {busy === 'google' ? <Loader2 size={18} className="spin" /> : <GoogleMark />} Продолжить с Google
+              {busy === 'google' ? <Loader2 size={18} className="spin" /> : <GoogleMark />} {t('login.google')}
             </button>
             <button className="btn btn--block login__apple" onClick={() => social('apple')} disabled={!!busy}>
-              {busy === 'apple' ? <Loader2 size={18} className="spin" /> : <AppleMark />} Продолжить с Apple
+              {busy === 'apple' ? <Loader2 size={18} className="spin" /> : <AppleMark />} {t('login.apple')}
             </button>
             <button className="btn btn--block login__tg" onClick={() => social('telegram')} disabled={!!busy}>
-              {busy === 'telegram' ? <Loader2 size={18} className="spin" /> : <span className="login__tg-icon"><Send size={12} /></span>} Продолжить через Telegram
+              {busy === 'telegram' ? <Loader2 size={18} className="spin" /> : <span className="login__tg-icon"><Send size={12} /></span>} {t('login.tg')}
             </button>
           </div>
 
@@ -286,10 +288,10 @@ export default function LoginPage({ lastPhone, onLogin, onOpenRegister }) {
           </label>
 
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 12 }}>
-            <Link to="/" className="login__home" style={{ marginTop: 0 }}><ArrowLeft size={16} /> На главную</Link>
+            <Link to="/" className="login__home" style={{ marginTop: 0 }}><ArrowLeft size={16} /> {t('common.backHome')}</Link>
             {onOpenRegister && (
               <button type="button" className="link-blue" onClick={onOpenRegister}>
-                <KeyRound size={14} style={{ verticalAlign: 'middle', marginRight: 4 }} /> Создать аккаунт
+                <KeyRound size={14} style={{ verticalAlign: 'middle', marginRight: 4 }} /> {t('login.createAcc')}
               </button>
             )}
           </div>

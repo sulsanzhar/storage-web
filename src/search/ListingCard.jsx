@@ -1,6 +1,7 @@
 import { Car, Clock, Flame, Heart, MapPin, PhoneCall, Plug, Rotate3d, ShieldCheck, Star, Sun, Video, ArrowUpDown } from 'lucide-react'
 import Icon from '../components/Icon'
 import { formatPrice } from '../app/spaceFit'
+import { useI18n } from '../i18n'
 
 const CHIPS = {
   h24: { label: '24/7', Icon: Clock, tone: 'green' },
@@ -23,24 +24,27 @@ function chipsFor(l) {
 }
 
 function View3d({ l, on3d, small }) {
+  const { t } = useI18n()
   if (!on3d) return null
   return (
-    <button className={`view3d-btn ${small ? 'view3d-btn--sm' : ''}`} onClick={(e) => { e.stopPropagation(); on3d(l) }} aria-label={`Смотреть 3D: ${l.title}`}>
-      <Rotate3d size={small ? 14 : 16} /> {small ? '3D' : 'Смотреть 3D'}
+    <button className={`view3d-btn ${small ? 'view3d-btn--sm' : ''}`} onClick={(e) => { e.stopPropagation(); on3d(l) }} aria-label={`${t('search.3d')}: ${l.title}`}>
+      <Rotate3d size={small ? 14 : 16} /> {small ? '3D' : t('search.3d')}
     </button>
   )
 }
 
 function PriceBadge({ fair }) {
+  const { tr } = useI18n()
   if (!fair || fair.verdict === 'market') return null
-  return <span className={`ml-price ml-price--${fair.verdict}`} title={`ML-оценка рыночной цены: ${formatPrice(fair.predicted)} ₸`}>{fair.label}</span>
+  return <span className={`ml-price ml-price--${fair.verdict}`} title={`${formatPrice(fair.predicted)} ₸`}>{tr(fair.label)}</span>
 }
 
 function Like({ liked, onLike, id }) {
+  const { t } = useI18n()
   return (
     <button
       className={`like ${liked ? 'is-liked' : ''}`}
-      aria-label={liked ? 'Убрать из избранного' : 'Добавить в избранное'}
+      aria-label={liked ? t('listing.inFav') : t('listing.toFav')}
       aria-pressed={liked}
       onClick={(e) => { e.stopPropagation(); onLike(id) }}
     >
@@ -50,11 +54,12 @@ function Like({ liked, onLike, id }) {
 }
 
 export function ListingCard({ l, liked, onLike, selected, onSelect, onOpen, on3d, fair }) {
+  const { t, tr } = useI18n()
   return (
     <article className={`lcard ${selected ? 'is-selected' : ''}`} onClick={() => onSelect(l.id)}>
       <div className="lcard__media">
         <img src={l.img} alt={l.title} loading="lazy" />
-        <span className="tag"><Icon name={l.icon} size={13} /> {l.tag}</span>
+        <span className="tag"><Icon name={l.icon} size={13} /> {tr(l.tag)}</span>
         <Like liked={liked} onLike={onLike} id={l.id} />
         <View3d l={l} on3d={on3d} />
       </div>
@@ -63,17 +68,17 @@ export function ListingCard({ l, liked, onLike, selected, onSelect, onOpen, on3d
           <h3>{l.title}</h3>
           <span className="lcard__rating"><Star size={15} /> {l.rating.toFixed(1)}</span>
         </div>
-        <p className="lcard__addr"><MapPin size={15} /> {l.address} <b>· {l.km} км</b></p>
+        <p className="lcard__addr"><MapPin size={15} /> {l.address} <b>· {l.km} {t('common.km')}</b></p>
         <div className="lcard__chips">
           {chipsFor(l).map((k) => {
             const c = CHIPS[k]
-            return <span key={k} className={`fchip ${c.tone ? `fchip--${c.tone}` : ''}`}><c.Icon size={13} /> {c.label}</span>
+            return <span key={k} className={`fchip ${c.tone ? `fchip--${c.tone}` : ''}`}><c.Icon size={13} /> {tr(c.label)}</span>
           })}
         </div>
         <div className="lcard__foot">
-          <p className="price"><strong>{formatPrice(l.price)} ₸</strong> / мес <PriceBadge fair={fair} /></p>
+          <p className="price"><strong>{formatPrice(l.price)} ₸</strong> / {t('common.mo')} <PriceBadge fair={fair} /></p>
           <button className={`btn btn--sm ${selected ? 'btn--primary' : 'btn--outline'}`} onClick={(e) => { e.stopPropagation(); onOpen(l) }}>
-            Смотреть
+            {t('common.watch')}
           </button>
         </div>
       </div>
@@ -82,6 +87,7 @@ export function ListingCard({ l, liked, onLike, selected, onSelect, onOpen, on3d
 }
 
 export function ListingRow({ l, liked, onLike, selected, onSelect, onHover, on3d, fair }) {
+  const { t, tr } = useI18n()
   return (
     <article
       className={`lrow ${selected ? 'is-selected' : ''}`}
@@ -96,12 +102,12 @@ export function ListingRow({ l, liked, onLike, selected, onSelect, onHover, on3d
       </div>
       <div className="lrow__body">
         <div className="lrow__top">
-          <span className="chip"><Icon name={l.icon} size={13} /> {l.tag}</span>
+          <span className="chip"><Icon name={l.icon} size={13} /> {tr(l.tag)}</span>
           <span className="lcard__rating"><Star size={14} /> {l.rating.toFixed(1)}</span>
         </div>
         <h3>{l.title}</h3>
-        <p className="lrow__addr"><MapPin size={13} /> {l.address} · {l.km} км</p>
-        <p className="price"><strong>{formatPrice(l.price)} ₸</strong> / мес <PriceBadge fair={fair} /></p>
+        <p className="lrow__addr"><MapPin size={13} /> {l.address} · {l.km} {t('common.km')}</p>
+        <p className="price"><strong>{formatPrice(l.price)} ₸</strong> / {t('common.mo')} <PriceBadge fair={fair} /></p>
       </div>
     </article>
   )

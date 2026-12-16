@@ -13,6 +13,7 @@ import { DISTRICTS } from '../search/geo'
 import { hasAccessToken } from '../api/client'
 import { listingsApi } from '../api/listings'
 import { askAssistant, fetchNearbyPreview, resolveOrigin } from './assistant'
+import { useI18n } from '../i18n'
 
 const MAX_TEXT = 500
 const MAX_PHOTOS = 10
@@ -91,6 +92,7 @@ function AgentMap({ radius, places, active, onPick, label = 'Вы здесь', c
 }
 
 function AgentForm({ data, setData, onSubmit, loading, slow }) {
+  const { t, tr } = useI18n()
   const fileRef = useRef(null)
   const [geo, setGeo] = useState(data.geo ? 'ok' : 'idle')
   const [active, setActive] = useState(null)
@@ -130,25 +132,25 @@ function AgentForm({ data, setData, onSubmit, loading, slow }) {
     <form className="agent" onSubmit={(e) => { e.preventDefault(); onSubmit() }}>
       <div className="agent__grid">
         <div className="agent__left">
-          <label className="agent__step" htmlFor="agent-text">1. Что нужно хранить?</label>
+          <label className="agent__step" htmlFor="agent-text">{t('ai.step1')}</label>
           <div className="agent__textarea">
             <textarea
               id="agent-text"
               value={data.text}
               maxLength={MAX_TEXT}
               rows={2}
-              placeholder="Например: диван, 2 шкафа и 10 коробок, до 30 000 ₸, рядом с Абая, нужна охрана"
+              placeholder={t('ai.step1Ph')}
               onChange={(e) => setData((d) => ({ ...d, text: e.target.value }))}
             />
             <div className="agent__textarea-foot">
               <button type="button" className="chip-btn" onClick={() => fileRef.current?.click()}>
-                <Camera size={15} /> Прикрепить фото
+                <Camera size={15} /> {t('ai.attachPhoto')}
               </button>
               <span>{data.text.length} / {MAX_TEXT}</span>
             </div>
           </div>
 
-          <p className="agent__sub"><strong>Фото вещей</strong> необязательно · до {MAX_PHOTOS} фото</p>
+          <p className="agent__sub"><strong>{t('ai.photoLabel')}</strong> {t('ai.photosNote', { n: MAX_PHOTOS })}</p>
           <div className="agent__photos">
             {data.photos.map((src, i) => (
               <div key={src + i} className="thumb">
@@ -167,10 +169,10 @@ function AgentForm({ data, setData, onSubmit, loading, slow }) {
           </div>
 
           <p className="agent__step">
-            2. Где искать?
+            {t('ai.step2')}
             {geo === 'ok' && <span className="geo-ok">{origin.note ? 'Вы не в Алматы' : 'Геопозиция определена'}</span>}
-            {geo === 'loading' && <span className="geo-wait">Определяем…</span>}
-            {geo === 'denied' && <span className="geo-bad">Нет доступа к геопозиции</span>}
+            {geo === 'loading' && <span className="geo-wait">…</span>}
+            {geo === 'denied' && <span className="geo-bad">—</span>}
           </p>
           <div className="agent__where">
             <Dropdown
@@ -182,7 +184,7 @@ function AgentForm({ data, setData, onSubmit, loading, slow }) {
               className="field--box"
             />
             <button type="button" className={`btn ${data.geo ? 'btn--primary' : 'btn--soft'}`} onClick={locate}>
-              {geo === 'loading' ? <Loader2 size={17} className="spin" /> : <Navigation size={17} />} Рядом со мной
+              {geo === 'loading' ? <Loader2 size={17} className="spin" /> : <Navigation size={17} />} {t('ai.nearMe')}
             </button>
           </div>
           <label className="input agent__address">
@@ -190,16 +192,16 @@ function AgentForm({ data, setData, onSubmit, loading, slow }) {
             <input
               value={data.address}
               maxLength={200}
-              placeholder="Или адрес / ориентир: ул. Сатпаева 30, ТРЦ Мега…"
-              aria-label="Адрес или ориентир"
+              placeholder={t('ai.addrPh')}
+              aria-label={t('ai.addrPh')}
               onChange={(e) => setData((d) => ({ ...d, address: e.target.value }))}
             />
           </label>
           <div className="agent__radius">
-            <span>Радиус:</span>
+            <span>{t('ai.radius')}</span>
             {RADII.map((r) => (
               <button type="button" key={r.id} className={data.radius === r.id ? 'is-active' : ''} aria-pressed={data.radius === r.id} onClick={() => setData((d) => ({ ...d, radius: r.id }))}>
-                {r.label}
+                {tr(r.label)}
               </button>
             ))}
           </div>
@@ -209,26 +211,27 @@ function AgentForm({ data, setData, onSubmit, loading, slow }) {
       </div>
 
       <button type="submit" className="btn btn--gradient btn--block btn--lg" disabled={loading || !data.text.trim()}>
-        {loading ? <><Loader2 size={19} className="spin" /> {slow ? 'Основной ИИ занят, подключаем запасной — ещё несколько секунд…' : 'AI разбирает запрос…'}</> : <><Sparkles size={19} /> Рассчитать и подобрать места</>}
+        {loading ? <><Loader2 size={19} className="spin" /> {slow ? t('ai.slow') : t('ai.loading')}</> : <><Sparkles size={19} /> {t('ai.submit')}</>}
       </button>
     </form>
   )
 }
 
 function SortSelect({ value, onChange }) {
+  const { tr } = useI18n()
   const [open, setOpen] = useState(false)
   const ref = useRef(null)
   useClickOutside(ref, open, () => setOpen(false))
   return (
     <div className="sort" ref={ref}>
       <button className="sort__btn" onClick={() => setOpen(!open)} aria-expanded={open}>
-        <Filter size={16} /> {SORTS.find((s) => s.id === value).label} <ChevronDown size={16} />
+        <Filter size={16} /> {tr(SORTS.find((s) => s.id === value).label)} <ChevronDown size={16} />
       </button>
       {open && (
         <ul className="pop pop--sort" role="listbox">
           {SORTS.map((s) => (
             <li key={s.id}>
-              <button role="option" aria-selected={s.id === value} onClick={() => { onChange(s.id); setOpen(false) }}>{s.label}</button>
+              <button role="option" aria-selected={s.id === value} onClick={() => { onChange(s.id); setOpen(false) }}>{tr(s.label)}</button>
             </li>
           ))}
         </ul>
@@ -238,6 +241,7 @@ function SortSelect({ value, onChange }) {
 }
 
 function Results({ result, onOpen }) {
+  const { t, tr } = useI18n()
   const [sort, setSort] = useState('distance')
   const [showAll, setShowAll] = useState(false)
   const [active, setActive] = useState(null)
@@ -264,11 +268,11 @@ function Results({ result, onOpen }) {
         <>
           <div className="fit">
             <div className="fit__main">
-              <span className="fit__label"><Sparkles size={15} /> Рекомендуемая площадь</span>
+              <span className="fit__label"><Sparkles size={15} /> {t('ai.recArea')}</span>
               <strong className="fit__value">{fit.low}–{fit.high} м²</strong>
-              <p>объём ~{fit.volume} м³ · высота потолка от 2.2 м</p>
+              <p>{t('ai.volNote', { vol: fit.volume })}</p>
               <div className="fit__kinds">
-                {fit.kinds.map((k) => <span key={k}>{k}</span>)}
+                {fit.kinds.map((k) => <span key={k}>{tr(k)}</span>)}
               </div>
             </div>
             <ul className="fit__rows">
@@ -286,8 +290,8 @@ function Results({ result, onOpen }) {
       )}
 
       <div className="result__head">
-        <h3>Ближайшие подходящие помещения</h3>
-        <span className="count-pill">{found.length} найдено</span>
+        <h3>{t('ai.nearbyTitle')}</h3>
+        <span className="count-pill">{t('ai.found', { n: found.length })}</span>
         <SortSelect value={sort} onChange={setSort} />
       </div>
 
@@ -303,24 +307,24 @@ function Results({ result, onOpen }) {
               <li key={p.id} id={`match-${p.id}`} className={`match ${best ? 'is-best' : ''} ${active === p.id ? 'is-active' : ''}`}>
                 <div className="match__img">
                   <img src={p.img} alt={p.title} />
-                  {best && <span className="match__best">Лучший вариант</span>}
+                  {best && <span className="match__best">{t('ai.best')}</span>}
                 </div>
                 <div className="match__body">
-                  <h4>{p.title} <span className="chip">{p.type}</span></h4>
+                  <h4>{p.title} <span className="chip">{tr(p.type)}</span></h4>
                   <p className="match__addr"><MapPin size={15} /> {p.address}</p>
                   <div className="match__tags">
-                    <span className="tag-dark"><MapPin size={13} /> {p.km} км {origin.mine ? 'от вас' : 'от точки'}</span>
-                    <span className="tag-green"><Sparkles size={13} /> Подходит {p.match}%</span>
-                    {p.tags.map((t) => {
-                      const TagIcon = TAG_ICONS[t] || Info
-                      return <span key={t} className="tag-blue"><TagIcon size={13} /> {t}</span>
+                    <span className="tag-dark"><MapPin size={13} /> {p.km} {t('common.km')}</span>
+                    <span className="tag-green"><Sparkles size={13} /> {p.match}%</span>
+                    {p.tags.map((tg) => {
+                      const TagIcon = TAG_ICONS[tg] || Info
+                      return <span key={tg} className="tag-blue"><TagIcon size={13} /> {tr(tg)}</span>
                     })}
                   </div>
                 </div>
                 <div className="match__side">
-                  <p className="match__price"><strong>{formatPrice(p.price)} ₸</strong> /мес</p>
+                  <p className="match__price"><strong>{formatPrice(p.price)} ₸</strong> /{t('common.mo')}</p>
                   <button className={`btn btn--sm ${best ? 'btn--primary' : 'btn--outline'}`} onClick={() => onOpen(p.listingId)}>
-                    Смотреть
+                    {t('common.watch')}
                   </button>
                 </div>
               </li>
@@ -330,7 +334,7 @@ function Results({ result, onOpen }) {
       )}
       {found.length > 4 && (
         <button className="btn btn--outline btn--block result__more" onClick={() => setShowAll(!showAll)}>
-          {showAll ? 'Свернуть' : `Показать ещё ${found.length - 4}`}
+          {showAll ? t('ai.showAll') : t('ai.showMore', { n: found.length - 4 })}
         </button>
       )}
     </div>
@@ -338,6 +342,7 @@ function Results({ result, onOpen }) {
 }
 
 export default function AiAgent({ open, initialText, onClose }) {
+  const { t } = useI18n()
   const navigate = useNavigate()
   const [step, setStep] = useState('form')
   const [loading, setLoading] = useState(false)
@@ -410,22 +415,22 @@ export default function AiAgent({ open, initialText, onClose }) {
         <div className="modal__titles">
           {isResult ? (
             <>
-              <h2 id="agent-title">Результат подбора <span className="ai-tag"><Sparkles size={12} /> AI Space Fit</span></h2>
+              <h2 id="agent-title">{t('ai.resultTitle')} <span className="ai-tag"><Sparkles size={12} /> AI Space Fit</span></h2>
               <p>{data.text} · {result.origin.label} · {result.radius.label}</p>
             </>
           ) : (
             <>
-              <h2 id="agent-title">AI Space Fit Agent <span className="beta">BETA</span></h2>
-              <p>Опишите вещи — рассчитаем нужную площадь и найдём ближайшие подходящие места</p>
+              <h2 id="agent-title">{t('ai.title')} <span className="beta">BETA</span></h2>
+              <p>{t('ai.sub')}</p>
             </>
           )}
         </div>
         {isResult && (
           <button className="btn btn--outline btn--sm modal__edit" onClick={() => setStep('form')}>
-            <Pencil size={16} /> <span>Изменить данные</span>
+            <Pencil size={16} /> <span>{t('ai.editBtn')}</span>
           </button>
         )}
-        <button className="modal__close modal__close--inline" onClick={onClose} aria-label="Закрыть"><X size={18} /></button>
+        <button className="modal__close modal__close--inline" onClick={onClose} aria-label={t('common.close')}><X size={18} /></button>
       </div>
 
       <div className="modal__body" ref={bodyRef}>

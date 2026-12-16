@@ -5,16 +5,10 @@ import { useStore } from '../app/store'
 import ProfileShell, { EmptyState } from './ProfileShell'
 import NotifIcon from './NotifIcon'
 import { DAY_LABELS, filterNotifs, NOTIF_TABS } from './notificationsData'
-
-function unreadLabel(n) {
-  if (!n) return 'Всё прочитано'
-  const m10 = n % 10
-  const m100 = n % 100
-  const word = m10 === 1 && m100 !== 11 ? 'непрочитанное' : 'непрочитанных'
-  return `${n} ${word}`
-}
+import { useI18n } from '../i18n'
 
 export default function NotificationsPage() {
+  const { t, tr } = useI18n()
   const { notifications, notifUnread, markNotificationRead, markAllNotificationsRead } = useStore()
   const navigate = useNavigate()
   const [tab, setTab] = useState('all')
@@ -31,23 +25,23 @@ export default function NotificationsPage() {
     <ProfileShell>
       <div className="profile__head">
         <div>
-          <h1>Уведомления</h1>
-          <p>{unreadLabel(unread)} · каналы доставки — в <Link to="/settings?tab=notifications" className="text-blue">Настройках</Link></p>
+          <h1>{t('notif.title')}</h1>
+          <p>{unread ? `${unread} ${t('msg.unread').toLowerCase()}` : t('notif.allDone')} · <Link to="/settings?tab=notifications" className="text-blue">{t('nav.settings')}</Link></p>
         </div>
         <div className="row-gap">
-          <Link to="/settings?tab=notifications" className="btn btn--outline"><Settings size={18} /> Настроить уведомления</Link>
+          <Link to="/settings?tab=notifications" className="btn btn--outline"><Settings size={18} /> {t('notif.setup')}</Link>
           <button className="btn btn--soft" disabled={!unread} onClick={() => markAllNotificationsRead()}>
-            <CheckCheck size={18} /> Отметить все прочитанными
+            <CheckCheck size={18} /> {t('notif.markAll')}
           </button>
         </div>
       </div>
 
       <div className="subtabs subtabs--notif" role="tablist">
-        {NOTIF_TABS.map((t) => {
-          const count = t.id === 'all' ? notifications.length : t.id === 'unread' ? unread : null
+        {NOTIF_TABS.map((tb) => {
+          const count = tb.id === 'all' ? notifications.length : tb.id === 'unread' ? unread : null
           return (
-            <button key={t.id} role="tab" aria-selected={tab === t.id} className={tab === t.id ? 'is-active' : ''} onClick={() => setTab(t.id)}>
-              {t.label} {count !== null && <span>{count}</span>}
+            <button key={tb.id} role="tab" aria-selected={tab === tb.id} className={tab === tb.id ? 'is-active' : ''} onClick={() => setTab(tb.id)}>
+              {tr(tb.label)} {count !== null && <span>{count}</span>}
             </button>
           )
         })}
@@ -56,8 +50,8 @@ export default function NotificationsPage() {
       {list.length === 0 ? (
         <EmptyState
           icon={<Bell size={28} />}
-          title={tab === 'unread' ? 'Всё прочитано' : 'Уведомлений пока нет'}
-          text="Здесь появятся заявки на бронь, сообщения, напоминания об аренде и статусы модерации."
+          title={tab === 'unread' ? t('notif.allDone') : t('notif.none')}
+          text={t('notif.empty')}
         />
       ) : (
         Object.keys(DAY_LABELS).map((day) => {

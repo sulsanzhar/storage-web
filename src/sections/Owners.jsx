@@ -2,34 +2,36 @@ import { Clock, Plus, TrendingUp, Wallet } from 'lucide-react'
 import warehouseImg from '../assets/warehouse.jpg'
 import { OWNER_STEPS, OWNER_TYPES } from '../data'
 import Icon from '../components/Icon'
+import { useI18n } from '../i18n'
 
 export function Owners() {
+  const { t, tr } = useI18n()
   return (
     <section className="section section--owners" id="owners">
       <div className="container">
         <div className="owners">
           <div className="owners__media">
-            <img src={warehouseImg} alt="Пустое складское помещение" loading="lazy" />
+            <img src={warehouseImg} alt={t('owners.title')} loading="lazy" />
             <div className="income">
-              <span className="income__label"><span className="income__icon"><Wallet size={14} /></span> Доход за октябрь</span>
+              <span className="income__label"><span className="income__icon"><Wallet size={14} /></span> {t('owners.incomeLabel')}</span>
               <strong>+ 75 000 ₸</strong>
-              <span className="income__trend"><TrendingUp size={14} /> 3 активные аренды</span>
+              <span className="income__trend"><TrendingUp size={14} /> {t('owners.incomeTrend')}</span>
             </div>
           </div>
           <div className="owners__body">
-            <span className="pill pill--white"><Wallet size={13} /> Для владельцев</span>
-            <h2>Есть свободное место?</h2>
-            <p className="owners__lead">Зарабатывайте на помещении, которым вы сейчас не пользуетесь.</p>
-            <p className="owners__caption">Можно разместить:</p>
+            <span className="pill pill--white"><Wallet size={13} /> {t('owners.badge')}</span>
+            <h2>{t('owners.title')}</h2>
+            <p className="owners__lead">{t('owners.lead')}</p>
+            <p className="owners__caption">{t('owners.canList')}</p>
             <ul className="owners__types">
-              {OWNER_TYPES.map((t) => (
-                <li key={t.label}><Icon name={t.icon} size={15} /> {t.label}</li>
+              {OWNER_TYPES.map((ot) => (
+                <li key={ot.label}><Icon name={ot.icon} size={15} /> {tr(ot.label)}</li>
               ))}
             </ul>
-            <a href="#list" className="btn btn--white"><Plus size={18} /> Разместить помещение</a>
+            <a href="#list" className="btn btn--white"><Plus size={18} /> {t('owners.cta')}</a>
             <p className="owners__note">
               <Clock size={16} />
-              Создание объявления занимает несколько минут: добавьте фотографии, адрес, площадь, описание и стоимость аренды.
+              {t('owners.note')}
             </p>
           </div>
         </div>
@@ -39,12 +41,13 @@ export function Owners() {
 }
 
 export function ListSteps() {
+  const { t } = useI18n()
   return (
     <section className="section section--list" id="list">
       <div className="container">
         <header className="section-head">
-          <h2>Как разместить помещение</h2>
-          <p>Четыре шага — и ваше помещение начнёт приносить доход.</p>
+          <h2>{t('listSteps.title')}</h2>
+          <p>{t('listSteps.sub')}</p>
         </header>
         <ol className="grid grid--4">
           {OWNER_STEPS.map((s, i) => (
@@ -53,8 +56,8 @@ export function ListSteps() {
                 <span className="list-step__num">{i + 1}</span>
                 <Icon name={s.icon} size={22} className="list-step__icon" />
               </div>
-              <h3>{s.title}</h3>
-              <p>{s.text}</p>
+              <h3>{t(`listSteps.${i}.title`)}</h3>
+              <p>{t(`listSteps.${i}.text`)}</p>
             </li>
           ))}
         </ol>

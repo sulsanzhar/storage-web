@@ -3,15 +3,17 @@ import { useNavigate } from 'react-router-dom'
 import { ArrowRight, Settings } from 'lucide-react'
 import NotifIcon from '../pages/NotifIcon'
 import { filterNotifs } from '../pages/notificationsData'
+import { useI18n } from '../i18n'
 
 const PANEL_TABS = [
-  { id: 'all', label: 'Все' },
-  { id: 'rentals', label: 'Аренды' },
-  { id: 'listings', label: 'Объявления' },
-  { id: 'messages', label: 'Сообщения' },
+  { id: 'all', labelKey: 'msg.all' },
+  { id: 'rentals', labelKey: 'nav.myRentals' },
+  { id: 'listings', labelKey: 'nav.myListings' },
+  { id: 'messages', labelKey: 'nav.messages' },
 ]
 
 export default function Notifications({ items, unreadCount, onRead, onReadAll, onClose }) {
+  const { t } = useI18n()
   const [tab, setTab] = useState('all')
   const navigate = useNavigate()
   const unread = typeof unreadCount === 'number' ? unreadCount : items.filter((n) => n.unread).length
@@ -27,29 +29,29 @@ export default function Notifications({ items, unreadCount, onRead, onReadAll, o
   }
 
   return (
-    <div className="notif" role="dialog" aria-label="Уведомления">
+    <div className="notif" role="dialog" aria-label={t('notif.title')}>
       <div className="notif__head">
-        <h3>Уведомления</h3>
-        {unread > 0 && <span className="notif__new">{unread} {unread === 1 ? 'новое' : 'новых'}</span>}
+        <h3>{t('notif.title')}</h3>
+        {unread > 0 && <span className="notif__new">{unread}</span>}
         <button className="notif__read" onClick={() => onReadAll?.()} disabled={!unread}>
-          Прочитать все
+          {t('notif.readAll')}
         </button>
-        <button className="notif__gear" aria-label="Настройки уведомлений" onClick={() => go('/settings?tab=notifications')}>
+        <button className="notif__gear" aria-label={t('notif.setup')} onClick={() => go('/settings?tab=notifications')}>
           <Settings size={17} />
         </button>
       </div>
 
       <div className="ntabs" role="tablist">
-        {PANEL_TABS.map((t) => (
-          <button key={t.id} role="tab" aria-selected={tab === t.id} className={tab === t.id ? 'is-active' : ''} onClick={() => setTab(t.id)}>
-            {t.label}
-            {t.id === 'all' && unread > 0 && <span className="ntabs__badge ntabs__badge--blue">{unread}</span>}
+        {PANEL_TABS.map((tb) => (
+          <button key={tb.id} role="tab" aria-selected={tab === tb.id} className={tab === tb.id ? 'is-active' : ''} onClick={() => setTab(tb.id)}>
+            {t(tb.labelKey)}
+            {tb.id === 'all' && unread > 0 && <span className="ntabs__badge ntabs__badge--blue">{unread}</span>}
           </button>
         ))}
       </div>
 
       <ul className="notif__list">
-        {list.length === 0 && <li className="notif__empty">Здесь пока пусто</li>}
+        {list.length === 0 && <li className="notif__empty">{t('notif.empty')}</li>}
         {list.map((n) => (
           <li key={n.id} className={`nitem ${n.unread ? 'is-unread' : ''}`} onClick={() => n.unread && onRead?.(n.id)}>
             <NotifIcon kind={n.kind} />
@@ -71,7 +73,7 @@ export default function Notifications({ items, unreadCount, onRead, onReadAll, o
       </ul>
 
       <button className="notif__all" onClick={() => go('/notifications')}>
-        Все уведомления <ArrowRight size={16} />
+        {t('notif.allBtn')} <ArrowRight size={16} />
       </button>
     </div>
   )
