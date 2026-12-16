@@ -6,7 +6,7 @@ import {
 } from 'lucide-react'
 import Avatar from '../components/Avatar'
 import { CornerOrnament } from '../components/Ornament'
-import { useToast } from '../components/Toast'
+import { useToast } from '../components/useToast'
 import useClickOutside from '../components/useClickOutside'
 import { formatPrice } from '../app/spaceFit'
 import { useStore } from '../app/store'
@@ -37,27 +37,26 @@ function preview(chat) {
 }
 
 function ProtectedImage({ src, alt, onLoad }) {
-  const [blobUrl, setBlobUrl] = useState(null)
+  const [loaded, setLoaded] = useState(null)
+  const protectedSrc = src?.startsWith('/api/v1/media/') ? src : null
+  const blobUrl = protectedSrc ? (loaded?.src === src ? loaded.url : null) : src
 
   useEffect(() => {
-    if (!src) return
-    if (!src.startsWith('/api/v1/media/')) {
-      setBlobUrl(src)
-      return
-    }
+    if (!protectedSrc) return
     let active = true
     let created = null
-    fetchProtectedBlobUrl(src)
+    fetchProtectedBlobUrl(protectedSrc)
       .then((u) => {
         created = u
-        if (active) setBlobUrl(u)
+        if (active) setLoaded({ src: protectedSrc, url: u })
+        else URL.revokeObjectURL(u)
       })
       .catch(() => {})
     return () => {
       active = false
       if (created) URL.revokeObjectURL(created)
     }
-  }, [src])
+  }, [protectedSrc])
 
   if (!blobUrl) return null
   return <img src={blobUrl} alt={alt} onLoad={onLoad} />

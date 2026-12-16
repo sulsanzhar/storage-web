@@ -12,8 +12,8 @@ export function fetchListingAvailability(listingId, { startDate, months } = {}) 
   return apiFetch(`/api/v1/listings/${encodeURIComponent(listingId)}/availability${qs ? `?${qs}` : ''}`)
 }
 
-export function createQuote(payload) {
-  return apiFetch('/api/v1/quotes', { method: 'POST', body: payload })
+export function createQuote(payload, { signal } = {}) {
+  return apiFetch('/api/v1/quotes', { method: 'POST', body: payload, signal })
 }
 
 export function createBooking(payload) {

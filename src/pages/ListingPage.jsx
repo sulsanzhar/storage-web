@@ -7,7 +7,7 @@ import {
 import Icon from '../components/Icon'
 import Modal from '../components/Modal'
 import { CornerOrnament } from '../components/Ornament'
-import { useToast } from '../components/Toast'
+import { useToast } from '../components/useToast'
 import { formatPrice } from '../app/spaceFit'
 import { useStore } from '../app/store'
 import { fetchListingDetail, fetchListingReviews, fetchSimilarListings } from '../api/catalog'
@@ -64,6 +64,10 @@ export default function ListingPage() {
   const [searchParams] = useSearchParams()
   // ?preview=owner|moderator — draft / on-moderation listing (Amirzhan's preview endpoints)
   const preview = searchParams.get('preview')
+  return <ListingDetail key={id + '|' + preview} id={id} preview={preview} />
+}
+
+function ListingDetail({ id, preview }) {
   const navigate = useNavigate()
   const toast = useToast()
   const { user, liked, toggleLike, requireAuth } = useStore()
@@ -79,8 +83,6 @@ export default function ListingPage() {
 
   useEffect(() => {
     const controller = new AbortController()
-    setLoading(true)
-    setNotFound(false)
 
     const detailRequest = preview === 'moderator'
       ? listingsApi.getModerationPreview(id)
@@ -93,6 +95,7 @@ export default function ListingPage() {
       preview ? Promise.resolve({ items: [] }) : fetchListingReviews(id, { page: 1, limit: 10 }, { signal: controller.signal }).catch(() => ({ items: [] })),
     ])
       .then(([detailDto, similarDtos, reviewsRes]) => {
+        if (controller.signal.aborted) return
         setDetail(mapDetailDtoToView(detailDto))
         setAlike(
           (similarDtos || []).map((item) => ({
@@ -103,7 +106,7 @@ export default function ListingPage() {
         setReviews(reviewsRes?.items || [])
       })
       .catch((err) => {
-        if (err?.name !== 'AbortError') {
+        if (!controller.signal.aborted && err?.name !== 'AbortError') {
           setNotFound(true)
         }
       })
@@ -323,7 +326,7 @@ export default function ListingPage() {
                 </p>
               ) : (
                 <>
-                  <button className="btn btn--primary btn--block btn--lg" onClick={rent}>Арендовать</button>
+                  <button className="btn btn--primary btn--block btn--lg" onClick={rent}>Рассчитать аренду</button>
                   <button className="btn btn--outline btn--block" onClick={messageOwner}><MessageSquare size={18} /> Написать владельцу</button>
                   <p className="book__safe"><ShieldCheck size={16} /> Безопасная сделка: владелец получит деньги после заселения</p>
                 </>

@@ -96,7 +96,7 @@ function AgentForm({ data, setData, onSubmit, loading, slow }) {
   const [active, setActive] = useState(null)
   const [places, setPlaces] = useState([])
   const radius = RADII.find((r) => r.id === data.radius) || RADII[1]
-  const origin = resolveOrigin({ geo: data.geo, place: null, district: data.district })
+  const origin = useMemo(() => resolveOrigin({ geo: data.geo, place: null, district: data.district }), [data.geo, data.district])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -104,7 +104,7 @@ function AgentForm({ data, setData, onSubmit, loading, slow }) {
       .then(setPlaces)
       .catch(() => {})
     return () => controller.abort()
-  }, [origin.lat, origin.lng])
+  }, [origin])
 
   const addFiles = (files) => {
     const valid = [...files].filter((f) => f.type.startsWith('image/'))
@@ -344,14 +344,8 @@ export default function AiAgent({ open, initialText, onClose }) {
   const [slow, setSlow] = useState(false)
   const [result, setResult] = useState(null)
   const [error, setError] = useState('')
-  const [data, setData] = useState({ text: DEMO_QUERY, photos: SAMPLE_PHOTOS, photoFiles: [], district: DISTRICT_LABELS[0], address: '', geo: null, radius: 3 })
+  const [data, setData] = useState({ text: initialText ?? DEMO_QUERY, photos: SAMPLE_PHOTOS, photoFiles: [], district: DISTRICT_LABELS[0], address: '', geo: null, radius: 3 })
 
-  useEffect(() => {
-    if (!open) return
-    setStep('form')
-    setError('')
-    if (initialText !== undefined) setData((d) => ({ ...d, text: initialText }))
-  }, [open, initialText])
 
   const calculate = async () => {
     setError('')

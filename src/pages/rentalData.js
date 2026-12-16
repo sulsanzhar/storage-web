@@ -26,7 +26,10 @@ export function fmtDate(iso) {
 
 export function addMonths(iso, months) {
   const d = parseDate(iso)
+  const day = d.getDate()
+  d.setDate(1)
   d.setMonth(d.getMonth() + months)
+  d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()))
   return toIso(d)
 }
 

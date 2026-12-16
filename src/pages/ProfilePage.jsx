@@ -5,7 +5,7 @@ import {
   Inbox, KeyRound, MapPin, MessageSquare, MoreHorizontal, Pencil, Plus, RotateCcw, Search, Star, Trash2,
 } from 'lucide-react'
 import Icon from '../components/Icon'
-import { useToast } from '../components/Toast'
+import { useToast } from '../components/useToast'
 import useClickOutside from '../components/useClickOutside'
 import { formatPrice } from '../app/spaceFit'
 import { useStore } from '../app/store'
@@ -101,7 +101,7 @@ function RentalCard({ r, onMessage, onRate, onDownload }) {
             </>
           ) : (
             <>
-              <button className="btn btn--primary btn--sm" onClick={() => navigate(`/checkout/${d.id}?start=${end}&months=1`)}><RotateCcw size={17} /> Продлить аренду</button>
+              <button className="btn btn--primary btn--sm" onClick={() => navigate(`/checkout/${d.id}?start=${end}&months=1`)}><RotateCcw size={17} /> Рассчитать продление</button>
               <button className="btn btn--outline btn--sm" onClick={() => onDownload(r, listing)}><FileText size={17} /> Квитанция</button>
               <button className="btn btn--outline btn--sm" onClick={() => onMessage(r)}><MessageSquare size={17} /> Написать владельцу</button>
             </>
@@ -327,10 +327,9 @@ function MyListingCard({ m, onUpdate, onAction, onDelete }) {
       {m.status === 'moderation' && (
         <>
           <div className="mod">
-            <span className="mod__label"><Clock size={16} /> Проверка ≈ 30–40 мин</span>
+            <span className="mod__label"><Clock size={16} /> Ожидает проверки</span>
             <small>отправлено {m.sentAt ? minutesAgo(m.sentAt) : m.sentAgo}</small>
           </div>
-          <span className="bar bar--amber"><i style={{ width: `${(m.sentAt ? Math.min(0.95, 0.05 + (Date.now() - m.sentAt) / 2100000) : m.progress) * 100}%` }} /></span>
           <p className="mcard__muted">Пока идёт проверка, редактирование недоступно</p>
           <div className="mcard__actions">
             <button className="btn btn--outline btn--sm" onClick={() => (previewUrl ? navigate(previewUrl) : toast('Превью: так объявление увидят арендаторы после проверки'))}><Eye size={16} /> Смотреть превью</button>

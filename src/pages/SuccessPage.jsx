@@ -6,7 +6,7 @@ import { formatPrice } from '../app/spaceFit'
 import { useStore } from '../app/store'
 import { hasAccessToken } from '../api/client'
 import { fetchRentalById, fetchRentalReceipt, isUuid } from '../api/rentals'
-import { translit } from './CheckoutPage'
+import { translit } from './translit'
 import { daysBetween, daysLabel, details, downloadReceipt, fmtDate, getListing, monthsLabel } from './rentalData'
 import place1 from '../assets/place-1.jpg'
 
@@ -20,7 +20,6 @@ export default function SuccessPage() {
 
   useEffect(() => {
     if (!hasAccessToken() || !isUuid(rentalId)) {
-      setLoading(false)
       return
     }
     let alive = true

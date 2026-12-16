@@ -26,9 +26,6 @@ export default function FiltersModal({ open, filters, bbox, onClose, onApply }) 
   const [draft, setDraft] = useState(filters)
   const [count, setCount] = useState(null)
 
-  useEffect(() => {
-    if (open) setDraft(filters)
-  }, [open, filters])
 
   useEffect(() => {
     if (!open) return

@@ -5,7 +5,7 @@ import {
   Monitor, Plus, Send, Smartphone, Trash2, Upload, User, Wallet, X,
 } from 'lucide-react'
 import Avatar from '../components/Avatar'
-import { useToast } from '../components/Toast'
+import { useToast } from '../components/useToast'
 import { useStore } from '../app/store'
 import ProfileShell from './ProfileShell'
 import ConfirmModal from './ConfirmModal'
@@ -75,7 +75,8 @@ function PersonalTab() {
     () => ({ first: user.firstName || first0 || '', last: user.lastName || last0 || '', phone: user.phone || '', email: user.email || '', city: user.city || 'Алматы' }),
     [user.firstName, user.lastName, first0, last0, user.phone, user.email, user.city],
   )
-  const [form, setForm] = useState(initial)
+  const [changes, setChanges] = useState({})
+  const form = { ...initial, ...changes }
   const [errors, setErrors] = useState({})
   const [saving, setSaving] = useState(false)
   const [editPhone, setEditPhone] = useState(false)
@@ -87,16 +88,13 @@ function PersonalTab() {
   const [del, setDel] = useState(false)
   const [confirmText, setConfirmText] = useState('')
 
-  useEffect(() => {
-    setForm(initial)
-  }, [initial])
 
   const profileDirty =
     form.first !== initial.first ||
     form.last !== initial.last ||
     form.email !== initial.email ||
     form.city !== initial.city
-  const set = (patch) => { setForm((f) => ({ ...f, ...patch })); setErrors({}) }
+  const set = (patch) => { setChanges((f) => ({ ...f, ...patch })); setErrors({}) }
 
   const onUploadPhoto = async (file) => {
     if (!file) return
@@ -151,6 +149,11 @@ function PersonalTab() {
     try {
       const updated = await confirmPhoneChange(form.phone, phoneCode)
       updateUser(updated)
+      setChanges(previous => {
+        const next = { ...previous }
+        delete next.phone
+        return next
+      })
       setEditPhone(false)
       setPhoneStep('idle')
       setPhoneCode('')
@@ -180,6 +183,7 @@ function PersonalTab() {
         city: form.city,
       })
       updateUser(updated)
+      setChanges({})
       toast('Изменения сохранены')
     } catch (err) {
       toast(err.message || 'Не удалось сохранить изменения')
@@ -273,7 +277,7 @@ function PersonalTab() {
             </Field>
           </div>
           <div className="panel__foot">
-            <button className="btn btn--outline" disabled={!profileDirty || saving} onClick={() => { setForm(initial); setErrors({}); setEditPhone(false) }}>Отменить</button>
+            <button className="btn btn--outline" disabled={!profileDirty || saving} onClick={() => { setChanges({}); setErrors({}); setEditPhone(false) }}>Отменить</button>
             <button className="btn btn--primary" disabled={!profileDirty || saving} onClick={save}>
               {saving ? <Loader2 size={18} className="spin" /> : <Check size={18} />} Сохранить изменения
             </button>
@@ -492,21 +496,16 @@ const DEFAULT_MATRIX = {
 function NotificationsTab() {
   const { settings, updateSettings } = useStore()
   const toast = useToast()
-  const [matrix, setMatrix] = useState(settings.matrix || DEFAULT_MATRIX)
-  const [tg, setTg] = useState(settings.telegram ?? false)
-  const [tgUsername, setTgUsername] = useState(settings.telegramUsername || '')
+  const [matrixDraft, setMatrix] = useState(null)
+  const [tgDraft, setTg] = useState(null)
   const [saving, setSaving] = useState(false)
-
-  useEffect(() => {
-    if (settings.matrix) setMatrix(settings.matrix)
-    if (typeof settings.telegram === 'boolean') setTg(settings.telegram)
-    if (settings.telegramUsername !== undefined) setTgUsername(settings.telegramUsername || '')
-  }, [settings.matrix, settings.telegram, settings.telegramUsername])
-
   const saved = { matrix: settings.matrix || DEFAULT_MATRIX, tg: settings.telegram ?? false }
+  const matrix = matrixDraft ?? saved.matrix
+  const tg = tgDraft ?? saved.tg
+  const tgUsername = settings.telegramUsername || ''
   const dirty = JSON.stringify({ matrix, tg }) !== JSON.stringify(saved)
 
-  const flip = (ev, ch, v) => setMatrix((m) => ({ ...m, [ev]: { ...m[ev], [ch]: v } }))
+  const flip = (ev, ch, v) => setMatrix({ ...matrix, [ev]: { ...matrix[ev], [ch]: v } })
 
   const save = async () => {
     setSaving(true)
@@ -521,7 +520,8 @@ function NotificationsTab() {
         telegram: res.telegramConnected,
         telegramUsername: res.telegramUsername,
       })
-      setTgUsername(res.telegramUsername || '')
+      setMatrix(null)
+      setTg(null)
       toast('Настройки уведомлений сохранены')
     } catch (err) {
       toast(err.message || 'Не удалось сохранить настройки')
@@ -564,7 +564,7 @@ function NotificationsTab() {
       </section>
 
       <div className="panel__foot panel__foot--page">
-        <button className="btn btn--outline" disabled={!dirty || saving} onClick={() => { setMatrix(saved.matrix); setTg(saved.tg) }}>Отменить</button>
+        <button className="btn btn--outline" disabled={!dirty || saving} onClick={() => { setMatrix(null); setTg(null) }}>Отменить</button>
         <button className="btn btn--primary" disabled={!dirty || saving} onClick={save}>
           {saving ? <Loader2 size={18} className="spin" /> : <Check size={18} />} Сохранить изменения
         </button>
