@@ -4,7 +4,16 @@ import { askAssistantApi } from '../api/assistant'
 import { districtLabelToCode, mapAssistantResponse } from '../search/mappers'
 import place1 from '../assets/place-1.jpg'
 
-export async function askAssistant({ text, address, geo, district, radiusKm, photoMediaIds }) {
+export async function askAssistant({
+  text,
+  address,
+  geo,
+  district,
+  radiusKm,
+  photoMediaIds,
+  clarification,
+  skipClarification,
+}) {
   const payload = {
     text,
     address: address?.trim() || undefined,
@@ -12,6 +21,8 @@ export async function askAssistant({ text, address, geo, district, radiusKm, pho
     district: district ? districtLabelToCode(district) : undefined,
     radiusKm: Number.isFinite(radiusKm) ? radiusKm : undefined,
     photoMediaIds: photoMediaIds?.length ? photoMediaIds : undefined,
+    clarification: clarification?.trim() || undefined,
+    skipClarification: skipClarification ? true : undefined,
   }
   const response = await askAssistantApi(payload)
   return mapAssistantResponse(response)
