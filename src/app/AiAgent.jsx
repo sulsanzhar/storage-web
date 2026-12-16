@@ -28,6 +28,14 @@ const SORTS = [
   { id: 'match', label: 'По совпадению' },
 ]
 
+const SIZE_PRESETS = [
+  'Коробки примерно 40×40×60 см',
+  'Коробки 60×40×40 см',
+  'Крупная мебель ~2 м длиной',
+  'Нужно около 3–5 м²',
+  'Нужно около 6–10 м²',
+]
+
 const TAG_ICONS = { '24/7': Clock, Охрана: ShieldCheck, Видео: Video, Сухо: Droplets, Отопление: Flame }
 const DISTRICT_LABELS = DISTRICTS.map((d) => d.label)
 
@@ -341,6 +349,75 @@ function Results({ result, onOpen }) {
   )
 }
 
+function ClarifyStep({ result, clarification, setClarification, onSubmit, onSkip, loading, slow }) {
+  const { t } = useI18n()
+  const addPreset = (preset) => {
+    setClarification((prev) => {
+      const clean = prev.trim()
+      if (!clean) return preset
+      if (clean.includes(preset)) return prev
+      return `${clean}, ${preset.toLowerCase()}`
+    })
+  }
+
+  return (
+    <form className="clarify" onSubmit={(e) => { e.preventDefault(); onSubmit() }}>
+      <div className="clarify__card">
+        <p className="clarify__eyebrow"><Sparkles size={15} /> {t('ai.clarifyEyebrow')}</p>
+        <p className="clarify__question">{result.clarificationQuestion}</p>
+
+        {result.clarificationItems?.length > 0 && (
+          <div className="clarify__items">
+            <span>Распознано:</span>
+            {result.clarificationItems.map((item) => (
+              <em key={item}>{item}</em>
+            ))}
+          </div>
+        )}
+
+        {result.fit && (
+          <p className="clarify__preview">
+            Предварительная оценка без точных габаритов: <strong>{result.fit.low}–{result.fit.high} м²</strong>
+          </p>
+        )}
+      </div>
+
+      <label className="agent__step" htmlFor="agent-clarify">{t('ai.clarifyLabel')}</label>
+      <div className="clarify__presets">
+        {SIZE_PRESETS.map((preset) => (
+          <button type="button" key={preset} className="chip-btn" onClick={() => addPreset(preset)}>
+            + {preset}
+          </button>
+        ))}
+      </div>
+
+      <div className="agent__textarea">
+        <textarea
+          id="agent-clarify"
+          value={clarification}
+          maxLength={MAX_TEXT}
+          rows={3}
+          placeholder={t('ai.clarifyPh')}
+          onChange={(e) => setClarification(e.target.value)}
+        />
+        <div className="agent__textarea-foot">
+          <span>На основе этого ответа ИИ пересчитает объём и отфильтрует места</span>
+          <span>{clarification.length} / {MAX_TEXT}</span>
+        </div>
+      </div>
+
+      <div className="clarify__actions">
+        <button type="submit" className="btn btn--gradient btn--lg" disabled={loading || !clarification.trim()}>
+          {loading ? <><Loader2 size={19} className="spin" /> {slow ? t('ai.slow') : t('ai.loading')}</> : <><Sparkles size={19} /> {t('ai.clarifyBtn')}</>}
+        </button>
+        <button type="button" className="btn btn--outline btn--lg" disabled={loading} onClick={onSkip}>
+          {t('ai.skipBtn')}
+        </button>
+      </div>
+    </form>
+  )
+}
+
 export default function AiAgent({ open, initialText, onClose }) {
   const { t } = useI18n()
   const navigate = useNavigate()
@@ -348,17 +425,21 @@ export default function AiAgent({ open, initialText, onClose }) {
   const [loading, setLoading] = useState(false)
   const [slow, setSlow] = useState(false)
   const [result, setResult] = useState(null)
+  const [clarification, setClarification] = useState('')
+  const [uploadedPhotoIds, setUploadedPhotoIds] = useState([])
   const [error, setError] = useState('')
   const [data, setData] = useState({ text: DEMO_QUERY, photos: SAMPLE_PHOTOS, photoFiles: [], district: DISTRICT_LABELS[0], address: '', geo: null, radius: 3 })
 
   useEffect(() => {
     if (!open) return
     setStep('form')
+    setClarification('')
+    setUploadedPhotoIds([])
     setError('')
     if (initialText !== undefined) setData((d) => ({ ...d, text: initialText }))
   }, [open, initialText])
 
-  const calculate = async () => {
+  const calculate = async ({ extraClarification } = {}) => {
     setError('')
     setLoading(true)
     setSlow(false)
@@ -366,16 +447,19 @@ export default function AiAgent({ open, initialText, onClose }) {
     try {
       const selectedRadius = RADII.find((r) => r.id === data.radius)
       const radiusKm = selectedRadius && Number.isFinite(selectedRadius.km) ? selectedRadius.km : undefined
-      const photoMediaIds = []
-      if (hasAccessToken() && data.photoFiles?.length) {
+      let photoMediaIds = uploadedPhotoIds
+      if (!extraClarification && hasAccessToken() && data.photoFiles?.length && photoMediaIds.length === 0) {
+        const nextIds = []
         for (const file of data.photoFiles.slice(0, 5)) {
           try {
             const uploaded = await listingsApi.uploadMedia(file, { purpose: 'assistant' })
             const mediaId = uploaded?.media?.mediaId || uploaded?.mediaId
-            if (mediaId) photoMediaIds.push(mediaId)
+            if (mediaId) nextIds.push(mediaId)
           } catch {
           }
         }
+        photoMediaIds = nextIds
+        setUploadedPhotoIds(nextIds)
       }
       const mapped = await askAssistant({
         text: data.text,
@@ -384,9 +468,10 @@ export default function AiAgent({ open, initialText, onClose }) {
         district: data.district,
         radiusKm,
         photoMediaIds,
+        clarification: extraClarification,
       })
       setResult(mapped)
-      setStep('result')
+      setStep(!extraClarification && mapped.needsClarification ? 'clarify' : 'result')
     } catch (e) {
       if (e?.status === 401) {
         setError('AI-ассистент доступен только авторизованным пользователям. Войдите в аккаунт.')
@@ -402,6 +487,7 @@ export default function AiAgent({ open, initialText, onClose }) {
   }
 
   const isResult = step === 'result' && result
+  const isClarify = step === 'clarify' && result
   const bodyRef = useRef(null)
 
   useEffect(() => {
@@ -416,7 +502,12 @@ export default function AiAgent({ open, initialText, onClose }) {
           {isResult ? (
             <>
               <h2 id="agent-title">{t('ai.resultTitle')} <span className="ai-tag"><Sparkles size={12} /> AI Space Fit</span></h2>
-              <p>{data.text} · {result.origin.label} · {result.radius.label}</p>
+              <p>{data.text}{clarification.trim() ? ` · ${clarification.trim()}` : ''} · {result.origin.label} · {result.radius.label}</p>
+            </>
+          ) : isClarify ? (
+            <>
+              <h2 id="agent-title">{t('ai.clarifyTitle')} <span className="ai-tag"><Sparkles size={12} /> AI Space Fit</span></h2>
+              <p>{data.text}</p>
             </>
           ) : (
             <>
@@ -425,7 +516,7 @@ export default function AiAgent({ open, initialText, onClose }) {
             </>
           )}
         </div>
-        {isResult && (
+        {(isResult || isClarify) && (
           <button className="btn btn--outline btn--sm modal__edit" onClick={() => setStep('form')}>
             <Pencil size={16} /> <span>{t('ai.editBtn')}</span>
           </button>
@@ -436,9 +527,22 @@ export default function AiAgent({ open, initialText, onClose }) {
       <div className="modal__body" ref={bodyRef}>
         {isResult ? (
           <Results result={result} onOpen={(id) => { onClose(); navigate(`/listing/${id}`) }} />
+        ) : isClarify ? (
+          <>
+            <ClarifyStep
+              result={result}
+              clarification={clarification}
+              setClarification={setClarification}
+              onSubmit={() => calculate({ extraClarification: clarification })}
+              onSkip={() => setStep('result')}
+              loading={loading}
+              slow={slow}
+            />
+            {error && <p className="agent__error" role="alert">{error}</p>}
+          </>
         ) : (
           <>
-            <AgentForm data={data} setData={setData} onSubmit={calculate} loading={loading} slow={slow} />
+            <AgentForm data={data} setData={setData} onSubmit={() => calculate()} loading={loading} slow={slow} />
             {error && <p className="agent__error" role="alert">{error}</p>}
           </>
         )}

@@ -332,5 +332,8 @@ export function mapAssistantResponse(res) {
     radius,
     found,
     notes: (res.notes || []).map((code) => NOTE_MESSAGES[code] || code),
+    needsClarification: Boolean(res.needsClarification),
+    clarificationQuestion: res.clarificationQuestion || null,
+    clarificationItems: Array.isArray(res.clarificationItems) ? res.clarificationItems : [],
   }
 }

@@ -211,6 +211,19 @@
 .agent .btn--gradient { margin-top: 26px; height: 58px; font-size: 16px; }
 .agent__error { margin-top: 12px; font-size: 13.5px; color: #b42318; }
 
+.clarify { display: flex; flex-direction: column; gap: 16px; }
+.clarify__card { padding: 18px 20px; border-radius: 16px; border: 1px solid #cdc3fb; background: linear-gradient(135deg, #f6f3ff 0%, #f0f3ff 100%); }
+.clarify__eyebrow { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 700; color: var(--violet); margin-bottom: 8px; }
+.clarify__question { font-size: 16px; font-weight: 600; line-height: 1.45; color: var(--ink); }
+.clarify__items { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 12px; font-size: 13px; color: var(--muted); }
+.clarify__items em { padding: 3px 9px; border-radius: 999px; background: #fff; border: 1px solid #d9d2fc; font-style: normal; font-weight: 600; color: var(--ink); }
+.clarify__preview { margin-top: 10px; font-size: 13.5px; color: var(--muted); }
+.clarify__preview strong { color: var(--ink); }
+.clarify__presets { display: flex; flex-wrap: wrap; gap: 8px; }
+.clarify__actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 4px; }
+.clarify__actions .btn--gradient { flex: 1; min-width: 240px; height: 52px; font-size: 15.5px; }
+.clarify__actions .btn--outline { height: 52px; }
+
 .agent-map { position: relative; min-height: 300px; border-radius: 16px; overflow: hidden; background: #e9eef6; }
 .agent-map > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .agent-map__me { position: absolute; z-index: 2; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; }
