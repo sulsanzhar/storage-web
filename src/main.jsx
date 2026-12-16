@@ -7,6 +7,7 @@ import './pages.css'
 import './account.css'
 import './create.css'
 import './three.css'
+import './admin.css'
 import { BrowserRouter } from 'react-router-dom'
 import App from './App.jsx'
 
