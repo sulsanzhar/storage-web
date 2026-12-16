@@ -30,8 +30,8 @@ const CITIES = ['Almaty', 'Astana', 'Shymkent', 'Алматы', 'Астана', 
 
 const ROLE_LABELS = {
   USER: { label: 'Пользователь', cls: 'gray' },
-  MODERATOR: { label: 'Модератор', cls: 'amber' },
-  SUPPORT: { label: 'Поддержка', cls: 'blue' },
+  MODERATOR: { label: 'Модератор и поддержка', cls: 'amber' },
+  SUPPORT: { label: 'Модератор и поддержка', cls: 'amber' },
   ADMIN: { label: 'Администратор', cls: 'green' },
 }
 
@@ -377,8 +377,7 @@ function EditUserModal({ userId, currentAdminId, onClose, onSaved }) {
                 <span className="ffield__label">Роль</span>
                 <select className="admin-select" value={form.role} disabled={isSelf} onChange={(e) => setForm({ ...form, role: e.target.value })}>
                   <option value="USER">USER (Пользователь)</option>
-                  <option value="MODERATOR">MODERATOR (Модератор)</option>
-                  <option value="SUPPORT">SUPPORT (Поддержка)</option>
+                  <option value="MODERATOR">MODERATOR (Модератор и поддержка)</option>
                   <option value="ADMIN">ADMIN (Администратор)</option>
                 </select>
               </label>
@@ -788,10 +787,9 @@ export default function AdminPage({ user, onAdminLogin, onLogout }) {
                 </label>
                 <select className="admin-select" value={uRole} onChange={(e) => { setURole(e.target.value); setUPage(1) }}>
                   <option value="ALL">Все роли</option>
-                  <option value="USER">USER</option>
-                  <option value="MODERATOR">MODERATOR</option>
-                  <option value="SUPPORT">SUPPORT</option>
-                  <option value="ADMIN">ADMIN</option>
+                  <option value="USER">Пользователь</option>
+                  <option value="MODERATOR">Модератор и поддержка</option>
+                  <option value="ADMIN">Администратор</option>
                 </select>
                 <select className="admin-select" value={uStatus} onChange={(e) => { setUStatus(e.target.value); setUPage(1) }}>
                   <option value="ALL">Все статусы</option>
