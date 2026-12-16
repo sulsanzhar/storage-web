@@ -6,6 +6,7 @@ import Dropdown from '../components/Dropdown'
 import { fetchFacets, fetchMapPins } from '../api/catalog'
 import { CODE_TO_RU_TYPE, projectLatLng, RU_TYPE_TO_CODE } from '../search/mappers'
 import { formatPrice } from '../app/spaceFit'
+import { useI18n } from '../i18n'
 
 const ROADS_V = [28.9, 42.1, 58.6, 71.8, 85.9]
 const ROADS_H = [14.9, 36.4, 57.3, 74.2]
@@ -34,6 +35,7 @@ function pluralPlaces(n) {
 }
 
 export default function MapSection() {
+  const { t, tr } = useI18n()
   const [city, setCity] = useState('Алматы')
   const [filter, setFilter] = useState('Все')
   const [selected, setSelected] = useState(1)
@@ -111,10 +113,10 @@ export default function MapSection() {
       <div className="container">
         <header className="section-head section-head--row">
           <div>
-            <h2>Места хранения рядом с вами</h2>
-            <p>Интерактивная карта: доступные объявления, цены и районы. Начинаем с Алматы — следом другие города Казахстана.</p>
+            <h2>{t('map.title')}</h2>
+            <p>{t('map.sub')}</p>
           </div>
-          <Link to="/search?view=map" className="btn btn--primary"><MapIcon size={17} /> Открыть поиск на карте</Link>
+          <Link to="/search?view=map" className="btn btn--primary"><MapIcon size={17} /> {t('map.openSearch')}</Link>
         </header>
 
         <div className="map">
@@ -155,7 +157,7 @@ export default function MapSection() {
                   <img src={place.img} alt="" />
                   <div>
                     <strong>{place.title}</strong>
-                    <p className="price"><b>{active.price} ₸</b> / месяц</p>
+                    <p className="price"><b>{active.price} ₸</b> / {t('common.month')}</p>
                     <p className="map__popup-meta">
                       {place.size && <span className="chip chip--blue"><Scan size={11} /> {place.size}</span>}
                       {place.isLive ? (

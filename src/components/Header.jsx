@@ -4,12 +4,14 @@ import { Menu, Sparkles, X } from 'lucide-react'
 import { NAV_LINKS } from '../data'
 import Logo from './Logo'
 import LangSwitch from './LangSwitch'
+import { useI18n } from '../i18n'
 
 function toNavHref(href) {
   return href.startsWith('#') ? `/${href}` : href
 }
 
 export default function Header({ lang, onLang, onAuth }) {
+  const { t, tr } = useI18n()
   const [open, setOpen] = useState(false)
   const [scrolled, setScrolled] = useState(false)
 
@@ -33,18 +35,18 @@ export default function Header({ lang, onLang, onAuth }) {
           {NAV_LINKS.map((l) => (
             <Link key={l.label} to={toNavHref(l.href)} className="header__link">
               {l.ai && <Sparkles size={15} className="text-violet" />}
-              {l.label}
+              {tr(l.label)}
             </Link>
           ))}
         </nav>
 
         <div className="header__actions">
           <LangSwitch value={lang} onChange={onLang} />
-          <button className="btn btn--outline btn--sm" onClick={() => onAuth('login')}>Войти</button>
-          <button className="btn btn--primary btn--sm" onClick={() => onAuth('signup')}>Регистрация</button>
+          <button className="btn btn--outline btn--sm" onClick={() => onAuth('login')}>{t('nav.login')}</button>
+          <button className="btn btn--primary btn--sm" onClick={() => onAuth('signup')}>{t('nav.signup')}</button>
         </div>
 
-        <button className="header__burger" aria-label={open ? 'Закрыть меню' : 'Открыть меню'} aria-expanded={open} onClick={() => setOpen(!open)}>
+        <button className="header__burger" aria-label={open ? t('nav.closeMenu') : t('nav.openMenu')} aria-expanded={open} onClick={() => setOpen(!open)}>
           {open ? <X size={22} /> : <Menu size={22} />}
         </button>
       </div>
@@ -54,14 +56,14 @@ export default function Header({ lang, onLang, onAuth }) {
           {NAV_LINKS.map((l) => (
             <Link key={l.label} to={toNavHref(l.href)} onClick={() => setOpen(false)}>
               {l.ai && <Sparkles size={16} className="text-violet" />}
-              {l.label}
+              {tr(l.label)}
             </Link>
           ))}
         </nav>
         <LangSwitch value={lang} onChange={onLang} />
         <div className="mobile-menu__actions">
-          <button className="btn btn--outline" onClick={() => { setOpen(false); onAuth('login') }}>Войти</button>
-          <button className="btn btn--primary" onClick={() => { setOpen(false); onAuth('signup') }}>Регистрация</button>
+          <button className="btn btn--outline" onClick={() => { setOpen(false); onAuth('login') }}>{t('nav.login')}</button>
+          <button className="btn btn--primary" onClick={() => { setOpen(false); onAuth('signup') }}>{t('nav.signup')}</button>
         </div>
       </div>
     </header>

@@ -5,6 +5,7 @@ import Icon from '../components/Icon'
 import Logo from '../components/Logo'
 import LangSwitch from '../components/LangSwitch'
 import { CornerOrnament } from '../components/Ornament'
+import { useI18n } from '../i18n'
 
 function Instagram({ size = 18 }) {
   return (
@@ -17,6 +18,7 @@ function Instagram({ size = 18 }) {
 }
 
 export function Faq() {
+  const { t } = useI18n()
   const [open, setOpen] = useState(() => new Set([0]))
   const allOpen = open.size === FAQ.length
 
@@ -35,16 +37,16 @@ export function Faq() {
       <div className="container faq">
         <div className="faq__aside">
           <span className="pill pill--blue">FAQ</span>
-          <h2>Популярные вопросы</h2>
-          <p>Коротко о поиске, бронировании, оплате и размещении помещений.</p>
+          <h2>{t('faq.title')}</h2>
+          <p>{t('faq.sub')}</p>
           <button className="btn btn--primary btn--sm" onClick={toggleAll}>
-            {allOpen ? 'Свернуть ответы' : 'Все вопросы'} <ArrowRight size={17} />
+            {allOpen ? t('faq.collapse') : t('faq.all')} <ArrowRight size={17} />
           </button>
           <div className="support">
             <span className="icon-box tone-blue"><MessageSquare size={20} /></span>
-            <h3>Не нашли ответ?</h3>
-            <p>Напишите в поддержку — поможем с поиском, бронированием или размещением.</p>
-            <a href="mailto:hello@storagespaces.kz" className="btn btn--outline btn--sm"><MessageSquare size={17} /> Написать в поддержку</a>
+            <h3>{t('faq.noAnswer')}</h3>
+            <p>{t('faq.supportText')}</p>
+            <a href="mailto:hello@storagespaces.kz" className="btn btn--outline btn--sm"><MessageSquare size={17} /> {t('faq.supportBtn')}</a>
           </div>
         </div>
 
@@ -70,6 +72,7 @@ export function Faq() {
 }
 
 export function Cta() {
+  const { t } = useI18n()
   return (
     <section className="section pattern-bg section--cta">
       <div className="container">
@@ -77,11 +80,11 @@ export function Cta() {
           <CornerOrnament className="cta__corner cta__corner--tl" />
           <CornerOrnament className="cta__corner cta__corner--br" />
           <span className="pill pill--white"><Icon name="garage" size={14} /> Storage Spaces</span>
-          <h2>Найдите место для ваших вещей</h2>
-          <p>Тысячи квадратных метров свободного пространства могут находиться прямо рядом с вами.</p>
+          <h2>{t('cta.title')}</h2>
+          <p>{t('cta.sub')}</p>
           <div className="cta__actions">
-            <a href="#top" className="btn btn--white btn--lg"><Search size={18} /> Найти помещение</a>
-            <a href="#owners" className="btn btn--ghost btn--lg"><Plus size={18} /> Сдать помещение</a>
+            <a href="#top" className="btn btn--white btn--lg"><Search size={18} /> {t('hero.findBtn')}</a>
+            <a href="#owners" className="btn btn--ghost btn--lg"><Plus size={18} /> {t('owners.cta')}</a>
           </div>
         </div>
       </div>
@@ -90,17 +93,18 @@ export function Cta() {
 }
 
 export function Footer({ lang, onLang }) {
+  const { t, tr } = useI18n()
   return (
     <footer className="footer">
       <div className="container">
         <div className="footer__top">
           <div className="footer__brand">
             <Logo dark />
-            <p>P2P-платформа для поиска и аренды частных мест хранения.</p>
+            <p>{t('footer.desc')}</p>
             <ul className="footer__contacts">
               <li><Phone size={16} /> <a href="tel:+77000000000">+7 (700) 000-00-00</a></li>
               <li><Mail size={16} /> <a href="mailto:hello@storagespaces.kz">hello@storagespaces.kz</a></li>
-              <li><MapPin size={16} /> Алматы, Казахстан</li>
+              <li><MapPin size={16} /> {t('footer.city')}</li>
             </ul>
             <div className="footer__social">
               <a href="#instagram" aria-label="Instagram"><Instagram size={18} /></a>
@@ -110,10 +114,10 @@ export function Footer({ lang, onLang }) {
             </div>
           </div>
           {FOOTER_COLUMNS.map((col) => (
-            <nav key={col.title} className="footer__col" aria-label={col.title}>
-              <h4>{col.title}</h4>
+            <nav key={col.title} className="footer__col" aria-label={tr(col.title)}>
+              <h4>{tr(col.title)}</h4>
               <ul>
-                {col.links.map((l) => <li key={l}><a href="#top">{l}</a></li>)}
+                {col.links.map((l) => <li key={l}><a href="#top">{tr(l)}</a></li>)}
               </ul>
             </nav>
           ))}

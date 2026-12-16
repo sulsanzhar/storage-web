@@ -4,18 +4,20 @@ import heroImg from '../assets/hero.jpg'
 import { CITIES, DISTRICTS, SIZES } from '../data'
 import Dropdown from '../components/Dropdown'
 import { CornerOrnament } from '../components/Ornament'
-
-function formatDate(iso) {
-  const [y, m, d] = iso.split('-')
-  return `с ${d}.${m}.${y}`
-}
+import { useI18n } from '../i18n'
 
 export default function Hero({ onSearch }) {
+  const { t } = useI18n()
   const [city, setCity] = useState('Алматы')
   const [district, setDistrict] = useState('Бостандыкский район')
   const [date, setDate] = useState('2026-10-05')
   const [size, setSize] = useState('3–5 м²')
   const dateRef = useRef(null)
+
+  const formatDate = (iso) => {
+    const [y, m, d] = iso.split('-')
+    return t('hero.fromDate', { date: `${d}.${m}.${y}` })
+  }
 
   const submit = (e) => {
     e.preventDefault()
@@ -32,66 +34,66 @@ export default function Hero({ onSearch }) {
       <div className="container hero__grid">
         <div className="hero__content">
           <span className="pill">
-            <Users size={14} /> P2P-платформа частных мест хранения
+            <Users size={14} /> {t('hero.pill')}
           </span>
           <h1 className="hero__title">
-            <span className="hero__title-line">Найдите место для хранения</span>{' '}
-            <span className="text-blue">рядом с вами</span>
+            <span className="hero__title-line">{t('hero.title1')}</span>{' '}
+            <span className="text-blue">{t('hero.title2')}</span>
           </h1>
           <p className="hero__lead">
-            Арендуйте свободные кладовые, гаражи и другие помещения напрямую у владельцев.
+            {t('hero.lead')}
           </p>
           <dl className="hero__stats">
             <div>
               <dt>1 200+</dt>
-              <dd>мест для хранения</dd>
+              <dd>{t('hero.stat1')}</dd>
             </div>
             <div>
-              <dt>8 районов</dt>
-              <dd>Алматы на карте</dd>
+              <dt>{t('hero.stat2dt')}</dt>
+              <dd>{t('hero.stat2')}</dd>
             </div>
             <div>
               <dt>★ 4.9</dt>
-              <dd>средний рейтинг</dd>
+              <dd>{t('hero.stat3')}</dd>
             </div>
           </dl>
         </div>
 
         <div className="hero__visual">
           <div className="hero__photo">
-            <img src={heroImg} alt="Мужчина несёт коробки к боксу для хранения" />
+            <img src={heroImg} alt={t('hero.title1')} />
           </div>
           <div className="float-card float-card--ai">
             <span className="float-card__head">
               <span className="ai-dot"><Sparkles size={13} /></span>
               AI Space Fit
             </span>
-            <strong>около 3–4 м²</strong>
-            <small>для 8 коробок и велосипеда</small>
+            <strong>{t('hero.floatAiVal')}</strong>
+            <small>{t('hero.floatAiSub')}</small>
           </div>
           <div className="float-card float-card--rating">
             <span className="float-card__star"><Star size={20} /></span>
             <span>
-              <strong>4.9 из 5</strong>
-              <small>2 400+ отзывов арендаторов</small>
+              <strong>{t('hero.floatRating')}</strong>
+              <small>{t('hero.floatReviews')}</small>
             </span>
           </div>
           <div className="float-card float-card--booked">
             <span className="check-dot"><Check size={14} strokeWidth={3} /></span>
-            Бронирование подтверждено
+            {t('hero.floatBooked')}
           </div>
         </div>
       </div>
 
       <div className="container">
         <form className="search" onSubmit={submit}>
-          <Dropdown icon={<MapPin size={19} />} label="Город" value={city} options={CITIES} onChange={setCity} />
-          <Dropdown icon={<Map size={19} />} label="Район / адрес" value={district} options={DISTRICTS} onChange={setDistrict} />
+          <Dropdown icon={<MapPin size={19} />} label={t('hero.city')} value={city} options={CITIES} onChange={setCity} />
+          <Dropdown icon={<Map size={19} />} label={t('hero.district')} value={district} options={DISTRICTS} onChange={setDistrict} />
           <label className="field field--date">
             <span className="field__btn">
               <span className="field__icon"><Calendar size={19} /></span>
               <span className="field__body">
-                <span className="field__label">Дата начала аренды</span>
+                <span className="field__label">{t('hero.startDate')}</span>
                 <span className="field__value">{formatDate(date)}</span>
               </span>
               <ChevronDown size={18} className="field__chev" />
@@ -103,19 +105,19 @@ export default function Hero({ onSearch }) {
               min="2026-01-01"
               onChange={(e) => e.target.value && setDate(e.target.value)}
               onClick={() => dateRef.current?.showPicker?.()}
-              aria-label="Дата начала аренды"
+              aria-label={t('hero.startDate')}
             />
           </label>
-          <Dropdown icon={<Scan size={19} />} label="Примерный размер" value={size} options={SIZES} onChange={setSize} />
+          <Dropdown icon={<Scan size={19} />} label={t('hero.approxSize')} value={size} options={SIZES} onChange={setSize} />
           <button type="submit" className="btn btn--primary search__submit">
-            <Search size={19} /> Найти помещение
+            <Search size={19} /> {t('hero.findBtn')}
           </button>
         </form>
 
         <p className="hero__ai-hint">
           <span className="ai-dot ai-dot--lg"><Sparkles size={15} /></span>
-          Не знаете, какой размер нужен?
-          <a href="#ai">Подобрать с AI <ArrowRight size={16} /></a>
+          {t('hero.aiHint')}
+          <a href="#ai">{t('hero.aiLink')} <ArrowRight size={16} /></a>
         </p>
       </div>
     </section>

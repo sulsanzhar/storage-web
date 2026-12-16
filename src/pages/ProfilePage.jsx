@@ -15,6 +15,7 @@ import ProfileShell, { EmptyState } from './ProfileShell'
 import ConfirmModal from './ConfirmModal'
 import { createReview } from '../api/catalog'
 import { hasAccessToken } from '../api/client'
+import { useI18n } from '../i18n'
 import { fetchFavorites } from '../api/favorites'
 import { decideBooking, fetchMyRentals, fetchOwnerBookingRequests, fetchRentalReceipt, isUuid } from '../api/rentals'
 import place1 from '../assets/place-1.jpg'
@@ -27,9 +28,9 @@ import {
 } from './rentalData'
 
 const TABS = [
-  { id: 'rentals', label: 'Мои аренды', Icon: () => <Icon name="box" size={18} /> },
-  { id: 'listings', label: 'Мои объявления', Icon: () => <Icon name="garage" size={18} /> },
-  { id: 'favorites', label: 'Избранное', Icon: () => <Heart size={18} /> },
+  { id: 'rentals', labelKey: 'profile.myRentals', Icon: () => <Icon name="box" size={18} /> },
+  { id: 'listings', labelKey: 'profile.myListings', Icon: () => <Icon name="garage" size={18} /> },
+  { id: 'favorites', labelKey: 'profile.favorites', Icon: () => <Heart size={18} /> },
 ]
 
 function RentalCard({ r, onMessage, onRate, onDownload }) {
@@ -555,34 +556,35 @@ function FavoritesTab() {
 }
 
 export default function ProfilePage() {
+  const { t } = useI18n()
   const { rentals, liked, myListings } = useStore()
   const [params, setParams] = useSearchParams()
-  const tab = TABS.some((t) => t.id === params.get('tab')) ? params.get('tab') : 'rentals'
+  const tab = TABS.some((tb) => tb.id === params.get('tab')) ? params.get('tab') : 'rentals'
 
   const counts = { rentals: rentals.length, listings: myListings.length, favorites: liked.length }
   const navigate = useNavigate()
   const addListing = () => navigate('/create')
 
   const cta = !counts[tab] ? null : {
-    rentals: <Link to="/search" className="btn btn--outline"><Search size={18} /> Найти склад</Link>,
-    listings: <button className="btn btn--primary" onClick={addListing}><Plus size={18} /> Добавить склад</button>,
-    favorites: <Link to="/search" className="btn btn--outline"><Search size={18} /> Открыть каталог</Link>,
+    rentals: <Link to="/search" className="btn btn--outline"><Search size={18} /> {t('apphero.submit')}</Link>,
+    listings: <button className="btn btn--primary" onClick={addListing}><Plus size={18} /> {t('owners.cta')}</button>,
+    favorites: <Link to="/search" className="btn btn--outline"><Search size={18} /> {t('popular.all')}</Link>,
   }[tab]
 
   return (
     <ProfileShell>
       <div className="profile__head">
         <div>
-          <h1>Мой профиль</h1>
-          <p>Аренды, ваши объявления и избранное — в одном месте</p>
+          <h1>{t('profile.myProfile')}</h1>
+          <p>{t('profile.myRentals')} · {t('profile.myListings')} · {t('profile.favorites')}</p>
         </div>
         {cta}
       </div>
 
       <div className="ptabs" role="tablist">
-        {TABS.map((t) => (
-          <button key={t.id} role="tab" aria-selected={tab === t.id} className={tab === t.id ? 'is-active' : ''} onClick={() => setParams({ tab: t.id }, { replace: true })}>
-            <t.Icon /> {t.label} <span>{counts[t.id]}</span>
+        {TABS.map((tb) => (
+          <button key={tb.id} role="tab" aria-selected={tab === tb.id} className={tab === tb.id ? 'is-active' : ''} onClick={() => setParams({ tab: tb.id }, { replace: true })}>
+            <tb.Icon /> {t(tb.labelKey)} <span>{counts[tb.id]}</span>
           </button>
         ))}
       </div>

@@ -19,6 +19,7 @@ import FiltersModal from './FiltersModal'
 import SearchMap from './SearchMap'
 import { ListingCard, ListingRow, SkeletonCard } from './ListingCard'
 import Storage3DModal from '../three/Storage3DModal'
+import { useI18n } from '../i18n'
 
 const GRID_PAGE = 12
 const MAP_PAGE = 4
@@ -32,6 +33,7 @@ function pageList(current, total) {
 }
 
 export default function SearchPage({ liked, onLike }) {
+  const { t, tr } = useI18n()
   const [params, setParams] = useSearchParams()
   const [filters, setFilters] = useState(() => filtersFromParams(params))
   const [view, setView] = useState(params.get('view') === 'map' ? 'map' : 'grid')
@@ -181,7 +183,7 @@ export default function SearchPage({ liked, onLike }) {
   const navigate = useNavigate()
   const openListing = (l) => navigate(`/listing/${l.id}`)
 
-  const typeValue = filters.types.length ? filters.types.join(', ') : 'Любой'
+  const typeValue = filters.types.length ? filters.types.map((x) => tr(x)).join(', ') : tr('Любой')
   const areaOpt = AREA_OPTIONS.find((o) => o.id === filters.area)
   const termOpt = TERM_OPTIONS.find((o) => o.id === filters.term)
   const priceOpt = PRICE_OPTIONS.find((o) => o.id === filters.price)
@@ -204,7 +206,7 @@ export default function SearchPage({ liked, onLike }) {
           <form className="sbar" onSubmit={submit}>
             <Dropdown
               icon={<MapPin size={20} />}
-              label="Где ищем"
+              label={t('search.where')}
               value={filters.loc}
               options={LOCATIONS}
               onChange={(loc) => update({ loc })}
@@ -214,63 +216,63 @@ export default function SearchPage({ liked, onLike }) {
             <label className="sbar__what">
               <Box size={20} className="text-blue" />
               <span>
-                <small>Что храним (необязательно)</small>
-                <input value={draftQ} onChange={(e) => setDraftQ(e.target.value)} placeholder="Например: шины, мебель, коробки" />
+                <small>{t('search.what')}</small>
+                <input value={draftQ} onChange={(e) => setDraftQ(e.target.value)} placeholder={t('search.whatPh')} />
               </span>
             </label>
-            <button type="submit" className="btn btn--primary sbar__go"><Search size={18} /> Найти</button>
+            <button type="submit" className="btn btn--primary sbar__go"><Search size={18} /> {t('search.go')}</button>
           </form>
           <button className="btn btn--outline sbar__filters" onClick={() => setModal(true)}>
-            <SlidersHorizontal size={18} /> Фильтры {badge > 0 && <span className="count-badge">{badge}</span>}
+            <SlidersHorizontal size={18} /> {t('search.filters')} {badge > 0 && <span className="count-badge">{badge}</span>}
           </button>
         </div>
 
         <div className="qf-row">
           <FilterChip
             multi
-            label="Тип помещения"
+            label={t('apphero.type')}
             value={typeValue}
             active={filters.types.length > 0}
-            options={TYPE_OPTIONS.map((t) => ({ id: t, label: t }))}
+            options={TYPE_OPTIONS.map((tp) => ({ id: tp, label: tr(tp) }))}
             selected={filters.types}
             onChange={(types) => update({ types })}
           />
-          <FilterChip label="Площадь" value={areaOpt.label} active={filters.area !== 'any'} options={AREA_OPTIONS} selected={filters.area} onChange={(area) => update({ area })} />
-          <FilterChip label="Срок аренды" value={termOpt.label} active={filters.term !== 'any'} options={TERM_OPTIONS} selected={filters.term} onChange={(term) => update({ term })} />
-          <FilterChip label="Цена" value={priceOpt.label} active={filters.price !== 'any'} options={PRICE_OPTIONS} selected={filters.price} onChange={(price) => update({ price })} />
-          {anyFilter && <button className="link-btn" onClick={() => resetAll(false)}>Сбросить всё</button>}
+          <FilterChip label={t('apphero.area')} value={tr(areaOpt.label)} active={filters.area !== 'any'} options={AREA_OPTIONS.map((o) => ({ ...o, label: tr(o.label) }))} selected={filters.area} onChange={(area) => update({ area })} />
+          <FilterChip label={t('apphero.term')} value={tr(termOpt.label)} active={filters.term !== 'any'} options={TERM_OPTIONS.map((o) => ({ ...o, label: tr(o.label) }))} selected={filters.term} onChange={(term) => update({ term })} />
+          <FilterChip label={t('search.price', undefined) === 'search.price' ? (tr('Цена') === 'Цена' ? 'Цена' : t('filters.apply') === 'Apply' ? 'Price' : 'Баға') : 'Цена'} value={tr(priceOpt.label)} active={filters.price !== 'any'} options={PRICE_OPTIONS.map((o) => ({ ...o, label: tr(o.label) }))} selected={filters.price} onChange={(price) => update({ price })} />
+          {anyFilter && <button className="link-btn" onClick={() => resetAll(false)}>{t('common.resetAll')}</button>}
         </div>
 
         {need && (
           <p className="need-hint">
-            <Sparkles size={15} /> Для «{filters.q}» нужно около {need.low}–{need.high} м² — показываем помещения от {need.low} м²
-            <button onClick={() => { setDraftQ(''); update({ q: '' }) }}>Убрать</button>
+            <Sparkles size={15} /> {t('search.needHint', { q: filters.q, low: need.low, high: need.high })}
+            <button onClick={() => { setDraftQ(''); update({ q: '' }) }}>{t('search.remove')}</button>
           </p>
         )}
 
         <div className="results-head">
           <h1 aria-live="polite">
-            {loading ? <><Loader2 size={22} className="spin text-blue" /> Ищем места…</> : `${total} ${placesWord(total)} в ${cityIn(filters.loc)}`}
+            {loading ? <><Loader2 size={22} className="spin text-blue" /> {t('search.searching')}</> : t('search.foundCount', { n: total, city: tr(cityOf(filters.loc)) })}
           </h1>
           <div className="results-tools">
             <label className="near">
               <input type="checkbox" checked={near} onChange={(e) => { setNear(e.target.checked); setForYou(false); setPage(1) }} />
               <span className="box">{near && !forYou && <Check size={12} strokeWidth={3} />}</span>
-              Сначала ближе
+              {t('search.nearFirst')}
             </label>
             {liked.length > 0 && (
-              <label className="near near--ml" title="ML-рекомендации по вашему избранному">
+              <label className="near near--ml" title="ML">
                 <input type="checkbox" checked={forYou} onChange={(e) => { setForYou(e.target.checked); setPage(1) }} />
                 <span className="box">{forYou && <Check size={12} strokeWidth={3} />}</span>
-                <Sparkles size={14} /> Для вас
+                <Sparkles size={14} /> {t('search.forYou')}
               </label>
             )}
-            <div className="seg" role="tablist" aria-label="Вид">
+            <div className="seg" role="tablist" aria-label="View">
               <button role="tab" aria-selected={view === 'grid'} className={view === 'grid' ? 'is-active' : ''} onClick={() => { setView('grid'); setBbox(null) }}>
-                <LayoutGrid size={16} /> Список
+                <LayoutGrid size={16} /> {t('search.list')}
               </button>
               <button role="tab" aria-selected={view === 'map'} className={view === 'map' ? 'is-active' : ''} onClick={() => { setView('map'); setPage(1) }}>
-                <MapIcon size={16} /> Карта
+                <MapIcon size={16} /> {t('search.map')}
               </button>
             </div>
           </div>
@@ -283,18 +285,18 @@ export default function SearchPage({ liked, onLike }) {
         ) : total === 0 ? (
           <div className="empty">
             <span className="empty__icon"><Search size={30} /></span>
-            <h2>По вашим фильтрам ничего не найдено</h2>
+            <h2>{t('search.emptyTitle')}</h2>
             <p>{emptyReason(filters)}</p>
             <div className="empty__actions">
-              <button className="btn btn--primary" onClick={() => resetAll(true)}><RotateCcw size={18} /> Сбросить фильтры</button>
+              <button className="btn btn--primary" onClick={() => resetAll(true)}><RotateCcw size={18} /> {t('search.resetFilters')}</button>
               {view === 'grid' ? (
-                <button className="btn btn--outline" onClick={() => { setView('map'); resetAll(true) }}><MapIcon size={18} /> Показать на карте</button>
+                <button className="btn btn--outline" onClick={() => { setView('map'); resetAll(true) }}><MapIcon size={18} /> {t('search.showMap')}</button>
               ) : (
-                <button className="btn btn--outline" onClick={() => { setView('grid'); resetAll(true) }}><LayoutGrid size={18} /> Показать списком</button>
+                <button className="btn btn--outline" onClick={() => { setView('grid'); resetAll(true) }}><LayoutGrid size={18} /> {t('search.showList')}</button>
               )}
             </div>
             {suggestions.length > 0 && <div className="empty__try">
-              <span>Попробуйте:</span>
+              <span>{t('search.try')}</span>
               {suggestions.map((r) => {
                 const RIcon = RELAX_ICONS[r.icon] || SlidersHorizontal
                 return <button key={r.label} onClick={() => update(r.patch)}><RIcon size={15} /> {r.label}</button>
@@ -311,7 +313,7 @@ export default function SearchPage({ liked, onLike }) {
             {items.length < total && (
               <div className="center more">
                 <button className="btn btn--outline" disabled={loadingMore} onClick={loadMoreGrid}>
-                  {loadingMore ? 'Загружаем…' : `Показать ещё ${Math.min(GRID_PAGE, total - items.length)} из ${total - items.length}`}
+                  {loadingMore ? t('search.loadingMore') : t('search.loadMore', { next: Math.min(GRID_PAGE, total - items.length), rest: total - items.length })}
                 </button>
               </div>
             )}
@@ -323,7 +325,7 @@ export default function SearchPage({ liked, onLike }) {
                 <ListingRow key={l.id} l={l} liked={liked.includes(l.id)} onLike={onLike} selected={l.id === selectedId} onSelect={setSelectedId} onHover={setHoverId} on3d={setView3d} fair={l.fair} />
               ))}
               <div className="pager">
-                <span>Показано {(page - 1) * MAP_PAGE + 1}–{Math.min(page * MAP_PAGE, total)} из {total}</span>
+                <span>{t('search.shown', { from: (page - 1) * MAP_PAGE + 1, to: Math.min(page * MAP_PAGE, total), total })}</span>
                 <nav aria-label="Страницы">
                   <button aria-label="Предыдущая страница" disabled={page === 1} onClick={() => setPage(page - 1)}><ChevronLeft size={16} /></button>
                   {pageList(page, totalPages).map((n, i) =>

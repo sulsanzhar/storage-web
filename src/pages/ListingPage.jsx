@@ -15,6 +15,7 @@ import { mapCardDtoToListing, mapDetailDtoToView } from '../search/mappers'
 import { fmtDate, monthsLabel, plural, quote, TERMS, tomorrowIso } from './rentalData'
 import Storage3DModal from '../three/Storage3DModal'
 import { listingsApi } from '../api/listings'
+import { useI18n } from '../i18n'
 
 const REVIEW_FORMS = ['отзыв', 'отзыва', 'отзывов']
 
@@ -60,6 +61,7 @@ function Gallery({ photos, title, on3d }) {
 }
 
 export default function ListingPage() {
+  const { t, tr } = useI18n()
   const { id } = useParams()
   const [searchParams] = useSearchParams()
   // ?preview=owner|moderator — draft / on-moderation listing (Amirzhan's preview endpoints)
@@ -121,7 +123,7 @@ export default function ListingPage() {
       <div className="page pattern-bg">
         <div className="container page__inner" style={{ padding: '80px 0', textAlign: 'center' }}>
           <Loader2 size={28} className="spin text-blue" />
-          <p style={{ marginTop: 12 }}>Загружаем объявление…</p>
+          <p style={{ marginTop: 12 }}>{t('listing.loading')}</p>
         </div>
       </div>
     )
@@ -170,16 +172,16 @@ export default function ListingPage() {
       <div className="container page__inner">
         <div className="crumbs-row">
           <nav className="crumbs" aria-label="Навигация">
-            <Link to="/search" className="crumbs__back"><ArrowLeft size={16} /> Найти хранилище</Link>
+            <Link to="/search" className="crumbs__back"><ArrowLeft size={16} /> {t('apphero.submit')}</Link>
             <ChevronRight size={15} />
-            <span>{d.city}</span>
+            <span>{tr(d.city)}</span>
             <ChevronRight size={15} />
             <b>{d.shortTitle}</b>
           </nav>
           <div className="crumbs-actions">
-            <button className="btn btn--outline btn--sm" onClick={share}><Share2 size={16} /> Поделиться</button>
+            <button className="btn btn--outline btn--sm" onClick={share}><Share2 size={16} /> {t('listing.share')}</button>
             <button className={`btn btn--outline btn--sm ${isLiked ? 'is-liked' : ''}`} onClick={() => toggleLike(d.id)} aria-pressed={isLiked}>
-              <Heart size={16} /> {isLiked ? 'В избранном' : 'В избранное'}
+              <Heart size={16} /> {isLiked ? t('listing.inFav') : t('listing.toFav')}
             </button>
           </div>
         </div>
@@ -196,10 +198,10 @@ export default function ListingPage() {
             <Gallery photos={d.photos} title={d.fullTitle} on3d={() => setOpen3d(true)} />
 
             <div className="detail__tags">
-              <span className="dtag dtag--blue"><Icon name={d.icon} size={14} /> {d.tag}</span>
-              {d.tags.slice(1).map((t) => {
-                const TIcon = TAG_ICONS[t] || Droplets
-                return <span key={t} className={`dtag ${t === 'Доступ 24/7' ? 'dtag--green' : ''}`}><TIcon size={14} /> {t}</span>
+              <span className="dtag dtag--blue"><Icon name={d.icon} size={14} /> {tr(d.tag)}</span>
+              {d.tags.slice(1).map((tg) => {
+                const TIcon = TAG_ICONS[tg] || Droplets
+                return <span key={tg} className={`dtag ${tg === 'Доступ 24/7' ? 'dtag--green' : ''}`}><TIcon size={14} /> {tr(tg)}</span>
               })}
             </div>
             <h1 className="detail__title">{d.fullTitle}</h1>
@@ -217,25 +219,25 @@ export default function ListingPage() {
                 return (
                   <div key={s.label} className="spec">
                     <span className="spec__icon">{SIcon ? <SIcon size={20} /> : <Icon name="garage" size={20} />}</span>
-                    <span><small>{s.label}</small><b>{s.value}</b></span>
+                    <span><small>{tr(s.label)}</small><b>{tr(s.value)}</b></span>
                   </div>
                 )
               })}
             </div>
 
-            <h2 className="detail__h2">Описание</h2>
+            <h2 className="detail__h2">{t('listing.desc')}</h2>
             <p className="detail__desc">{d.description}</p>
 
             <button className="tour3d" onClick={() => setOpen3d(true)}>
               <span className="tour3d__icon"><Rotate3d size={26} /></span>
               <span>
-                <b>3D-тур по помещению</b>
-                <small>Посмотрите изнутри и расставьте свои вещи — диван, коробки, шины — чтобы проверить, всё ли поместится</small>
+                <b>{t('listing.tourTitle')}</b>
+                <small>{t('listing.tourSub')}</small>
               </span>
-              <span className="btn btn--primary btn--sm">Открыть 3D</span>
+              <span className="btn btn--primary btn--sm">{t('listing.open3d')}</span>
             </button>
 
-            <h2 className="detail__h2">Отзывы арендаторов{reviews.length > 0 ? ` (${reviews.length})` : ''}</h2>
+            <h2 className="detail__h2">{t('listing.reviews')}{reviews.length > 0 ? ` (${reviews.length})` : ''}</h2>
             {reviews.length > 0 ? (
               <div className="reviews-list" style={{ display: 'grid', gap: 12, marginTop: 12, marginBottom: 24 }}>
                 {reviews.map((rev) => (
@@ -250,13 +252,13 @@ export default function ListingPage() {
               </div>
             ) : (
               <p style={{ marginTop: 8, marginBottom: 24, color: 'var(--muted)', fontSize: 14.5 }}>
-                Пока нет текстовых отзывов — отзыв можно оставить после завершённой аренды.
+                {t('listing.noReviews')}
               </p>
             )}
 
             {alike.length > 0 && (
               <>
-                <h2 className="detail__h2 ml-head"><Sparkles size={18} /> Похожие места <small>подобраны ML-моделью</small></h2>
+                <h2 className="detail__h2 ml-head"><Sparkles size={18} /> {t('listing.similar')} <small>{t('listing.similarSub')}</small></h2>
                 <div className="alike">
                   {alike.map((l) => (
                     <Link key={l.id} to={`/listing/${l.id}`} className="alike__card">
@@ -275,45 +277,45 @@ export default function ListingPage() {
           <aside className="detail__side">
             <div className="book">
               <div className="book__price">
-                <p><strong>{formatPrice(d.price)} ₸</strong> / месяц</p>
-                {d.availableFrom && <span className="free-badge">Свободно с {fmtDate(d.availableFrom).slice(0, 5)}</span>}
+                <p><strong>{formatPrice(d.price)} ₸</strong> / {t('common.month')}</p>
+                {d.availableFrom && <span className="free-badge">{fmtDate(d.availableFrom).slice(0, 5)}</span>}
               </div>
               {fair && (
                 <p
                   className={`ml-fair ml-fair--${fair.verdict}`}
-                  title={`Модель обучена на ${fair.sampleSize} объявлениях, средняя ошибка ±${formatPrice(fair.mae)} ₸`}
+                  title={`${formatPrice(fair.mae)} ₸`}
                 >
-                  <Sparkles size={14} /> {fair.verdict === 'good' ? 'Цена ниже рынка' : fair.verdict === 'high' ? 'Цена выше рынка' : 'Цена по рынку'} · ML-оценка {formatPrice(fair.predicted)} ₸
+                  <Sparkles size={14} /> {tr(fair.verdict === 'good' ? 'Выгода' : fair.verdict === 'high' ? 'Выше рынка' : 'Рыночная цена')} · {formatPrice(fair.predicted)} ₸
                 </p>
               )}
               <div className="book__fields">
                 <label>
-                  <span>Начало</span>
+                  <span>{t('listing.start')}</span>
                   <span className="book__input">
                     <Calendar size={18} />
-                    <input type="date" value={start} min={tomorrowIso()} onChange={(e) => e.target.value && setStart(e.target.value)} aria-label="Дата начала аренды" />
+                    <input type="date" value={start} min={tomorrowIso()} onChange={(e) => e.target.value && setStart(e.target.value)} aria-label={t('listing.start')} />
                   </span>
                 </label>
                 <label>
-                  <span>Срок аренды</span>
+                  <span>{t('listing.term')}</span>
                   <select className="book__input book__select" value={months} onChange={(e) => setMonths(Number(e.target.value))}>
-                    {TERMS.map((t) => <option key={t.months} value={t.months}>{monthsLabel(t.months)}</option>)}
+                    {TERMS.map((trm) => <option key={trm.months} value={trm.months}>{monthsLabel(trm.months)}</option>)}
                   </select>
                 </label>
               </div>
               <div className="book__terms">
-                {TERMS.map((t) => (
-                  <button key={t.months} className={months === t.months ? 'is-active' : ''} aria-pressed={months === t.months} onClick={() => setMonths(t.months)}>
-                    {t.months} мес{t.discount ? ` · −${t.discount * 100}%` : ''}
+                {TERMS.map((trm) => (
+                  <button key={trm.months} className={months === trm.months ? 'is-active' : ''} aria-pressed={months === trm.months} onClick={() => setMonths(trm.months)}>
+                    {trm.months} {t('common.mo')}{trm.discount ? ` · −${trm.discount * 100}%` : ''}
                   </button>
                 ))}
               </div>
               <dl className="book__lines">
                 <div><dt>{formatPrice(d.price)} ₸ × {monthsLabel(months)}</dt><dd>{formatPrice(q.base)} ₸</dd></div>
-                {q.discount > 0 && <div><dt>Скидка за {monthsLabel(months)}</dt><dd className="text-green">−{formatPrice(q.discount)} ₸</dd></div>}
-                <div><dt>Сервисный сбор</dt><dd>0 ₸</dd></div>
+                {q.discount > 0 && <div><dt>{t('listing.discount')} ({monthsLabel(months)})</dt><dd className="text-green">−{formatPrice(q.discount)} ₸</dd></div>}
+                <div><dt>{t('listing.serviceFee')}</dt><dd>0 ₸</dd></div>
               </dl>
-              <div className="book__total"><span>Итого</span><strong>{formatPrice(q.total)} ₸</strong></div>
+              <div className="book__total"><span>{t('listing.total')}</span><strong>{formatPrice(q.total)} ₸</strong></div>
               {isOwnListing || preview ? (
                 <p className="book__safe">
                   <ShieldCheck size={16} />{' '}
@@ -323,9 +325,9 @@ export default function ListingPage() {
                 </p>
               ) : (
                 <>
-                  <button className="btn btn--primary btn--block btn--lg" onClick={rent}>Арендовать</button>
-                  <button className="btn btn--outline btn--block" onClick={messageOwner}><MessageSquare size={18} /> Написать владельцу</button>
-                  <p className="book__safe"><ShieldCheck size={16} /> Безопасная сделка: владелец получит деньги после заселения</p>
+                  <button className="btn btn--primary btn--block btn--lg" onClick={rent}>{t('listing.rentBtn')}</button>
+                  <button className="btn btn--outline btn--block" onClick={messageOwner}><MessageSquare size={18} /> {t('listing.msgOwner')}</button>
+                  <p className="book__safe"><ShieldCheck size={16} /> {t('listing.safeDeal')}</p>
                 </>
               )}
             </div>
@@ -335,18 +337,18 @@ export default function ListingPage() {
                 <span className="owner__avatar">{d.owner.initials}</span>
                 <span>
                   <strong>{d.owner.name}</strong>
-                  <span className="owner__badge"><ShieldCheck size={14} /> Надёжный владелец</span>
+                  <span className="owner__badge"><ShieldCheck size={14} /> {t('listing.trustedOwner')}</span>
                 </span>
               </div>
               <dl className="owner__stats">
                 <div><dt>★ {d.owner.rating.toFixed(1)}</dt><dd>{d.owner.reviews} {plural(d.owner.reviews, REVIEW_FORMS)}</dd></div>
-                <div><dt>{d.owner.response}</dt><dd>время ответа</dd></div>
-                <div><dt>{d.owner.months} мес</dt><dd>на платформе</dd></div>
+                <div><dt>{d.owner.response}</dt><dd>{t('listing.respTime')}</dd></div>
+                <div><dt>{d.owner.months} {t('common.mo')}</dt><dd>{t('listing.onPlatform')}</dd></div>
               </dl>
               <ul className="owner__checks">
-                {d.owner.phoneVerified && <li><Check size={15} /> Телефон подтверждён по SMS</li>}
-                {d.verified && <li><Check size={15} /> Проверенный владелец</li>}
-                <li><Check size={15} /> Документы на помещение проверены</li>
+                {d.owner.phoneVerified && <li><Check size={15} /> {t('listing.phoneOk')}</li>}
+                {d.verified && <li><Check size={15} /> {t('listing.verifiedOwner')}</li>}
+                <li><Check size={15} /> {t('listing.docsOk')}</li>
               </ul>
             </div>
           </aside>
