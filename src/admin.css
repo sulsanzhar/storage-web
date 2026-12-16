@@ -242,6 +242,10 @@
   color: var(--ink);
 }
 
+.ffield .admin-select {
+  width: 100%;
+}
+
 .admin-table-wrap {
   width: 100%;
   overflow-x: auto;

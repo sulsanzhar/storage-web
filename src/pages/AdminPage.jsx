@@ -515,7 +515,7 @@ function EditListingModal({ listing, onClose, onSaved }) {
     <Modal open onClose={onClose} labelledBy="admin-listing-edit-title" className="admin-modal">
       <div className="admin-modal__head">
         <div>
-          <h2 id="admin-listing-edit-title">Объявление: {listing.title}</h2>
+          <h2 id="admin-listing-edit-title">Объявление: {listing.title || 'Без названия'}</h2>
           <p>ID: <code>{listing.id}</code> · Владелец: {listing.ownerName} ({listing.ownerPhone || listing.ownerEmail || '—'})</p>
         </div>
         <button className="icon-btn" onClick={onClose} aria-label="Закрыть"><X size={18} /></button>
@@ -948,7 +948,7 @@ export default function AdminPage({ user, onAdminLogin, onLogout }) {
                               )}
                               <div>
                                 <strong>{l.title || 'Без названия'}</strong>
-                                <small>{l.city}, {l.district} · {l.address}</small>
+                                <small>{[l.city, l.district, l.address].filter(Boolean).join(', ') || 'Адрес не заполнен'}</small>
                               </div>
                             </div>
                           </td>
