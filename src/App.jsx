@@ -14,6 +14,7 @@ import AuthModal from './app/AuthModal'
 import Dashboard from './app/Dashboard'
 import { StoreContext } from './app/store'
 import LoginPage from './pages/LoginPage'
+import AdminPage from './pages/AdminPage'
 import ListingPage from './pages/ListingPage'
 import SearchPage from './search/SearchPage'
 import { fetchMe, logoutSession } from './api/auth'
@@ -230,10 +231,26 @@ export default function App() {
     [navigate],
   )
 
+  const handleAdminAuth = (authedUser) => {
+    setUser(authedUser || null)
+    if (authedUser?.phone) saveLastPhone(authedUser.phone)
+    setAuthMode(null)
+  }
+
   if (!authReady) {
     return (
       <ToastProvider>
         <div className="app" style={ORNAMENT_VARS} />
+      </ToastProvider>
+    )
+  }
+
+  if (location.pathname === '/admin') {
+    return (
+      <ToastProvider>
+        <div className="app" style={ORNAMENT_VARS}>
+          <AdminPage user={user} onAdminLogin={handleAdminAuth} onLogout={logout} />
+        </div>
       </ToastProvider>
     )
   }
