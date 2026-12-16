@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { AlertTriangle, ArrowLeft, ArrowRight, Check, ChevronRight, Loader2, Save, Send } from 'lucide-react'
 import { CornerOrnament } from '../components/Ornament'
-import { useToast } from '../components/Toast'
+import { useToast } from '../components/useToast'
 import { useStore } from '../app/store'
 import { listingsApi as api } from '../api/listings'
 import { hasAccessToken } from '../api/client'
@@ -60,7 +60,7 @@ export default function CreateListingPage() {
   const [status, setStatus] = useState('draft')
   const [savedAt, setSavedAt] = useState(null)
   const [saveError, setSaveError] = useState(null)
-  const [now, setNow] = useState(Date.now())
+  const [now, setNow] = useState(Date.now)
   const [sending, setSending] = useState(false)
   const touched = useRef(false)
   const idRef = useRef(sourceId)
@@ -97,7 +97,7 @@ export default function CreateListingPage() {
       })
       .finally(() => active && setLoading(false))
     return () => { active = false }
-  }, [sourceId])
+  }, [sourceId, editId, user, toast, navigate])
 
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 30000)
@@ -183,7 +183,7 @@ export default function CreateListingPage() {
     clearTimeout(saveTimer.current)
     saveTimer.current = setTimeout(() => { void saveNow() }, 800)
     return () => clearTimeout(saveTimer.current)
-  }, [form, step])
+  }, [form, step, loading, locked, saveNow])
 
   const goTo = (s) => {
     setErrors({})

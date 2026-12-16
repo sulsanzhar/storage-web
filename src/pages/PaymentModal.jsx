@@ -7,10 +7,9 @@ import { FAILURES, OTP_ATTEMPTS, OTP_RESEND_SECONDS, QR_BANKS, QR_SECONDS, maskP
 const Logo = ({ l }) => <span className={`pay-logo pay-logo--${l}`}>{l}</span>
 const mmss = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 
-function useTimers() {
-  const ids = useRef([])
-  useEffect(() => () => ids.current.forEach(clearTimeout), [])
-  return (fn, ms) => ids.current.push(setTimeout(fn, ms))
+function later(fn, ms) {
+  const timer = setTimeout(fn, ms)
+  return () => clearTimeout(timer)
 }
 
 function Status({ icon, tone, title, text }) {
@@ -24,7 +23,6 @@ function Status({ icon, tone, title, text }) {
 }
 
 function QrStage({ bank, amount, orderId, onPaid }) {
-  const later = useTimers()
   const [stage, setStage] = useState('qr')
   const [left, setLeft] = useState(QR_SECONDS)
   const [seed, setSeed] = useState(orderId)
@@ -43,13 +41,13 @@ function QrStage({ bank, amount, orderId, onPaid }) {
 
   useEffect(() => {
     if (stage !== 'qr') return
-    later(() => setStage((s) => (s === 'qr' ? 'waiting' : s)), 5000)
+    return later(() => setStage((s) => (s === 'qr' ? 'waiting' : s)), 5000)
   }, [stage, seed])
 
   useEffect(() => {
-    if (stage === 'waiting') later(() => setStage('paid'), 2600)
-    if (stage === 'paid') later(onPaid, 1300)
-  }, [stage])
+    if (stage === 'waiting') return later(() => setStage('paid'), 2600)
+    if (stage === 'paid') return later(onPaid, 1300)
+  }, [stage, onPaid])
 
   if (stage === 'waiting') {
     return <Status tone="blue" icon={<Smartphone size={30} />} title={`Ожидаем подтверждение в ${bank.app}…`} text="QR-код отсканирован. Подтвердите платёж в приложении банка." />
@@ -82,7 +80,6 @@ function QrStage({ bank, amount, orderId, onPaid }) {
 }
 
 function CardStage({ card, amount, phone, outcome, onPaid, onFail }) {
-  const later = useTimers()
   const brand = secureBrand(card.brand)
   const [stage, setStage] = useState('connect')
   const [code, setCode] = useState(newOtp)
@@ -93,8 +90,9 @@ function CardStage({ card, amount, phone, outcome, onPaid, onFail }) {
   const inputRef = useRef(null)
 
   useEffect(() => {
-    later(() => (outcome === 'declined' ? onFail('declined') : setStage('otp')), 1500)
-  }, [])
+    if (stage !== 'connect') return
+    return later(() => (outcome === 'declined' ? onFail('declined') : setStage('otp')), 1500)
+  }, [stage, outcome, onFail])
 
   useEffect(() => {
     if (stage !== 'otp') return undefined
@@ -104,9 +102,9 @@ function CardStage({ card, amount, phone, outcome, onPaid, onFail }) {
   }, [stage])
 
   useEffect(() => {
-    if (stage === 'charging') later(() => (outcome === 'insufficient' ? onFail('insufficient') : setStage('paid')), 1700)
-    if (stage === 'paid') later(onPaid, 1300)
-  }, [stage])
+    if (stage === 'charging') return later(() => (outcome === 'insufficient' ? onFail('insufficient') : setStage('paid')), 1700)
+    if (stage === 'paid') return later(onPaid, 1300)
+  }, [stage, outcome, onFail, onPaid])
 
   const submit = (e) => {
     e.preventDefault()

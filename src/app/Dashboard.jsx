@@ -1,29 +1,18 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import AppHeader from './AppHeader'
 import AppHero from './AppHero'
 import AiAgent from './AiAgent'
 import MyRentals from './MyRentals'
-import { useToast } from '../components/Toast'
+import { useToast } from '../components/useToast'
 import { Popular } from '../sections/Places'
 import { Owners } from '../sections/Owners'
 import MapSection from '../sections/MapSection'
 import { Faq, Footer } from '../sections/Bottom'
-import SearchPage from '../search/SearchPage'
-import ListingPage from '../pages/ListingPage'
-import CheckoutPage from '../pages/CheckoutPage'
-import SuccessPage from '../pages/SuccessPage'
-import ProfilePage from '../pages/ProfilePage'
-import MessagesPage from '../pages/MessagesPage'
-import SettingsPage from '../pages/SettingsPage'
 import { INITIAL_RENTALS, MY_LISTINGS } from '../pages/rentalData'
 import { StoreContext } from './store'
-import NotificationsPage from '../pages/NotificationsPage'
 import LogoutModal from '../pages/LogoutModal'
-import CreateListingPage from '../create/CreateListingPage'
-import ModerationDone from '../create/ModerationDone'
 import { cardFromServer } from '../create/listingApi'
-import ModerationPage from '../pages/ModerationPage'
 import { currentRoleFromToken, listingsApi } from '../api/listings'
 import { fetchMyRentals } from '../api/rentals'
 import { deleteMyAccount } from '../api/auth'
@@ -39,6 +28,18 @@ import {
   markAllNotificationsRead,
   markNotificationRead,
 } from '../api/notifications'
+
+const SearchPage = lazy(() => import('../search/SearchPage'))
+const ListingPage = lazy(() => import('../pages/ListingPage'))
+const CheckoutPage = lazy(() => import('../pages/CheckoutPage'))
+const SuccessPage = lazy(() => import('../pages/SuccessPage'))
+const ProfilePage = lazy(() => import('../pages/ProfilePage'))
+const MessagesPage = lazy(() => import('../pages/MessagesPage'))
+const SettingsPage = lazy(() => import('../pages/SettingsPage'))
+const NotificationsPage = lazy(() => import('../pages/NotificationsPage'))
+const CreateListingPage = lazy(() => import('../create/CreateListingPage'))
+const ModerationDone = lazy(() => import('../create/ModerationDone'))
+const ModerationPage = lazy(() => import('../pages/ModerationPage'))
 
 function CreateRoute() {
   const { search } = useLocation()
@@ -105,15 +106,6 @@ export default function Dashboard({ user, lang, onLang, onLogout, onUpdateUser, 
     }
   }, [])
 
-  const refreshNotifications = useCallback(async () => {
-    if (!hasAccessToken()) return
-    try {
-      const res = await fetchNotifications('all')
-      setNotifications(res.notifications)
-      setNotifUnread(res.unreadCount)
-    } catch {
-    }
-  }, [])
 
   useEffect(() => {
     if (!hasAccessToken()) return
@@ -126,8 +118,16 @@ export default function Dashboard({ user, lang, onLang, onLogout, onUpdateUser, 
       })
       .catch(() => {})
 
-    void refreshChats()
-    void refreshNotifications()
+    fetchChats('all_including_archive')
+      .then(res => { if (active) setChats(res.chats) })
+      .catch(() => {})
+    fetchNotifications('all')
+      .then(res => {
+        if (!active) return
+        setNotifications(res.notifications)
+        setNotifUnread(res.unreadCount)
+      })
+      .catch(() => {})
     fetchMyRentals()
       .then((res) => {
         if (active && Array.isArray(res)) setRentals(res)
@@ -148,7 +148,7 @@ export default function Dashboard({ user, lang, onLang, onLogout, onUpdateUser, 
     return () => {
       active = false
     }
-  }, [user.id, refreshChats, refreshNotifications])
+  }, [user.id])
 
   const refreshMyListings = useCallback(async () => {
     if (!hasAccessToken()) return
@@ -162,8 +162,14 @@ export default function Dashboard({ user, lang, onLang, onLogout, onUpdateUser, 
   }, [])
 
   useEffect(() => {
-    refreshMyListings()
-  }, [refreshMyListings])
+    if (!hasAccessToken()) return
+    let active = true
+    listingsApi.getOwnerListings()
+      .then(res => { if (active && res?.listings) setMyListings(res.listings.map(cardFromServer)) })
+      .catch(() => {})
+      .finally(() => { if (active) setMyListingsReady(true) })
+    return () => { active = false }
+  }, [user.id])
 
   useEffect(() => {
     if (!hasAccessToken()) return
@@ -386,6 +392,7 @@ export default function Dashboard({ user, lang, onLang, onLogout, onUpdateUser, 
         onOpenAi={() => openAi()}
         onLogout={requestLogout}
       />
+      <Suspense fallback={<p role="status">Загружаем страницу…</p>}>
       <Routes>
         <Route path="/" element={<HomePage openAi={openAi} liked={liked} onLike={toggleLike} />} />
         <Route path="/search" element={<SearchPage liked={liked} onLike={toggleLike} />} />
@@ -401,6 +408,7 @@ export default function Dashboard({ user, lang, onLang, onLogout, onUpdateUser, 
         <Route path="/moderation" element={['ADMIN', 'MODERATOR'].includes(currentRoleFromToken()) ? <ModerationPage /> : <Navigate to="/" replace />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
+      </Suspense>
       <Footer lang={lang} onLang={onLang} />
       <LogoutModal
         key={String(logoutOpen)}
@@ -411,7 +419,7 @@ export default function Dashboard({ user, lang, onLang, onLogout, onUpdateUser, 
           onLogout({ all })
         }}
       />
-      <AiAgent open={ai.open} initialText={ai.text} onClose={() => setAi((a) => ({ ...a, open: false }))} />
+      {ai.open && <AiAgent open initialText={ai.text} onClose={() => setAi((a) => ({ ...a, open: false }))} />}
     </StoreContext.Provider>
   )
 }

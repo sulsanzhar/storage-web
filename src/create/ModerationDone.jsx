@@ -5,7 +5,6 @@ import { CornerOrnament } from '../components/Ornament'
 import { listingsApi as api } from '../api/listings'
 import { cardFromServer } from './listingApi'
 
-const REVIEW_MIN = 35
 
 const fmtTime = (ts) => {
   const d = new Date(ts)
@@ -15,13 +14,8 @@ const fmtTime = (ts) => {
 export default function ModerationDone() {
   const { state } = useLocation()
   const navigate = useNavigate()
-  const [now, setNow] = useState(Date.now())
   const [item, setItem] = useState(undefined)
 
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 20000)
-    return () => clearInterval(t)
-  }, [])
 
   useEffect(() => {
     if (!state?.id) return
@@ -35,12 +29,11 @@ export default function ModerationDone() {
   if (!state?.id || item === null) return <Navigate to="/profile?tab=listings" replace />
   if (!item) return <div className="page page--center pattern-bg"><p className="wizard__loading"><Loader2 size={20} className="spin" /> Загружаем…</p></div>
   if (item.status === 'published') return <Navigate to={`/listing/${item.id}`} replace />
-  const left = Math.max(1, REVIEW_MIN - Math.floor((now - (item.sentAt || now)) / 60000))
 
   const stages = [
     { state: 'done', title: 'Черновик', sub: 'заполнено 4/4' },
-    { state: 'done', title: 'Проверка владельцем', sub: `сегодня, ${fmtTime(item.sentAt || now)}` },
-    { state: 'current', title: 'На модерации', sub: '≈ 30–40 мин' },
+    { state: 'done', title: 'Проверка владельцем', sub: item.sentAt ? fmtTime(item.sentAt) : 'отправлено' },
+    { state: 'current', title: 'На модерации', sub: 'ожидает проверки' },
     { state: 'todo', title: 'Опубликован', sub: 'появится в поиске' },
   ]
 
@@ -52,7 +45,7 @@ export default function ModerationDone() {
         <div className="success modsent">
           <span className="success__icon success__icon--amber"><Clock size={36} /></span>
           <h1>Объявление отправлено на модерацию</h1>
-          <p className="success__sub">Обычно проверка занимает 30–40 минут. Мы пришлём уведомление в колокольчик и SMS, когда объявление будет опубликовано.</p>
+          <p className="success__sub">Результат проверки появится в разделе «Мои объявления».</p>
 
           <ol className="modsteps">
             {stages.map((s) => (
@@ -72,7 +65,6 @@ export default function ModerationDone() {
             </div>
             <div className="modsent__state">
               <span className="mstatus mstatus--amber"><Clock size={13} /> На модерации</span>
-              <small>осталось ≈ {left} мин</small>
             </div>
           </div>
 

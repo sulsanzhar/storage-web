@@ -1,37 +1,14 @@
 import { Suspense, useEffect, useRef, useState } from 'react'
 import { AlertTriangle, BrainCircuit, Check, Loader2, RefreshCw, Rotate3d, ScanEye, Wand2 } from 'lucide-react'
 import { generateRoom, photoKeyOf, STAGES } from '../ml/generateRoom'
-import { analyzePhoto } from '../ml/photoAnalysis'
+import { modelState } from './modelHelpers'
 import Storage3DModal, { StorageViewer, ViewerFallback } from '../three/Storage3DModal'
 import { MIN_PHOTOS } from './listingForm'
 import { formKeyOf } from './listingApi'
 
-export { formKeyOf }
-
-export function modelState(f) {
-  const m = f.model3d
-  if (!m) return 'none'
-  if (m.photoKey !== photoKeyOf(f) || m.formKey !== formKeyOf(f)) return 'stale'
-  return 'ready'
-}
-
 const fmt = (n) => String(+n.toFixed(2)).replace('.', ',')
 
  
-export function usePhotoQuality(photos, setPhotos) {
-  const busy = useRef(new Set())
-  useEffect(() => {
-    photos.forEach((p) => {
-      if (p.status !== 'done' || !p.url || p.quality || busy.current.has(p.id)) return
-      busy.current.add(p.id)
-      analyzePhoto(p.url)
-        .then((a) => setPhotos((list) => list.map((x) => (x.id === p.id ? { ...x, quality: { issues: a.issues, score: a.score } } : x))))
-        .catch(() => {})
-        .finally(() => busy.current.delete(p.id))
-    })
-  }, [photos, setPhotos])
-}
-
 export function QualityBadge({ q }) {
   if (!q) return null
   return q.issues.length

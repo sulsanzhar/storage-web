@@ -6,13 +6,14 @@ import {
 import Icon from '../components/Icon'
 import useClickOutside from '../components/useClickOutside'
 import { formatPrice } from '../app/spaceFit'
-import { Model3DPanel, modelState, QualityBadge, usePhotoQuality } from './Model3D'
+import { Model3DPanel, QualityBadge } from './Model3D'
+import { modelState, usePhotoQuality } from './modelHelpers'
 import Storage3DModal from '../three/Storage3DModal'
 import { estimatePrice } from '../api/pricing'
 import { districtLabelToCode } from '../search/mappers'
 import { isHeicFile, isImageFile, preparePhoto } from './photoUpload'
 import {
-  ACCESS, AMENITIES, CHANNELS, digits, DISTRICTS, HOURS, MAX_PHOTOS, MAX_SIZE, MIN_PHOTOS, metaLine, previewTitle, TERMS, TYPES, typeOf,
+  ACCESS, AMENITIES, CHANNELS, digits, DISTRICTS, HOURS, MAX_PHOTOS, MAX_SIZE, MIN_PHOTOS, previewTitle, TERMS, TYPES, typeOf,
 } from './listingForm'
 
 const AMEN_ICONS = { h24: Clock, call: Phone, video: Video, heat: Flame, dry: Sun }
@@ -110,8 +111,9 @@ function usePriceEstimate(f) {
     if (!key) return undefined
     let active = true
     const t = setTimeout(() => {
-      const district = f.city === 'Алматы' && f.district ? districtLabelToCode(`Алматы, ${f.district} район`) : undefined
-      estimatePrice({ type: f.type, area, amen, district })
+      const [type, area, amen, city, label] = JSON.parse(key)
+      const district = city === 'Алматы' && label ? districtLabelToCode(`Алматы, ${label} район`) : undefined
+      estimatePrice({ type, area, amen, district })
         .then((data) => active && setState({ key, data, error: null }))
         .catch((err) => active && setState({ key, data: null, error: err?.status === 401 ? 'auth' : 'error' }))
     }, 450)

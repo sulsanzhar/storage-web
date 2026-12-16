@@ -37,10 +37,10 @@ export default function SearchPage({ liked, onLike }) {
   const [view, setView] = useState(params.get('view') === 'map' ? 'map' : 'grid')
   const [near, setNear] = useState(params.get('near') !== '0')
   const [draftQ, setDraftQ] = useState(filters.q)
-  const [loading, setLoading] = useState(true)
+  const [completed, setCompleted] = useState(null)
   const [loadingMore, setLoadingMore] = useState(false)
   const [modal, setModal] = useState(false)
-  const [selectedId, setSelectedId] = useState(undefined)
+  const [preferredId, setSelectedId] = useState(undefined)
   const [hoverId, setHoverId] = useState(null)
   const [page, setPage] = useState(1)
   const [gridPage, setGridPage] = useState(1)
@@ -54,6 +54,8 @@ export default function SearchPage({ liked, onLike }) {
   const [suggestions, setSuggestions] = useState([])
   const [mapPins, setMapPins] = useState([])
   const abortRef = useRef(null)
+  const moreAbortRef = useRef(null)
+  const [searchError, setSearchError] = useState('')
 
   const sortMode = forYou ? 'for_you' : near ? 'distance' : 'rating'
 
@@ -61,9 +63,13 @@ export default function SearchPage({ liked, onLike }) {
     setParams(filtersToParams(filters, view, near), { replace: true })
   }, [filters, view, near, setParams])
 
+  const query = useMemo(() => ({ filters, view, sortMode, page, bbox }), [filters, view, sortMode, page, bbox])
+  const loading = completed !== query
+
   // Primary catalog search effect
   useEffect(() => {
     abortRef.current?.abort()
+    moreAbortRef.current?.abort()
     const controller = new AbortController()
     abortRef.current = controller
 
@@ -76,7 +82,6 @@ export default function SearchPage({ liked, onLike }) {
       bbox: view === 'map' ? bbox : undefined,
     })
 
-    setLoading(true)
     const requests = [searchListings(apiParams, { signal: controller.signal })]
     if (view === 'map') {
       requests.push(fetchMapPins(apiParams, { signal: controller.signal }))
@@ -84,6 +89,8 @@ export default function SearchPage({ liked, onLike }) {
 
     Promise.all(requests)
       .then(([searchRes, pinsRes]) => {
+        if (controller.signal.aborted) return
+        setSearchError('')
         const mapped = (searchRes.items || []).map(mapCardDtoToListing)
         setItems(mapped)
         setTotal(searchRes.meta?.total ?? mapped.length)
@@ -112,20 +119,26 @@ export default function SearchPage({ liked, onLike }) {
         }
       })
       .catch((err) => {
-        if (err?.name !== 'AbortError') {
+        if (!controller.signal.aborted && err?.name !== 'AbortError') {
+          setSearchError('Не удалось загрузить объявления. Повторите поиск.')
           setItems([])
           setTotal(0)
         }
       })
       .finally(() => {
-        if (!controller.signal.aborted) setLoading(false)
+        if (!controller.signal.aborted) { setLoadingMore(false); setCompleted(query) }
       })
 
-    return () => controller.abort()
-  }, [filters, view, sortMode, page, bbox])
+    return () => { controller.abort(); moreAbortRef.current?.abort() }
+  }, [filters, view, sortMode, page, bbox, query])
 
   const loadMoreGrid = async () => {
+    if (loadingMore || loading) return
+    const controller = new AbortController()
+    moreAbortRef.current?.abort()
+    moreAbortRef.current = controller
     const nextPage = gridPage + 1
+    setSearchError('')
     setLoadingMore(true)
     try {
       const apiParams = filtersToApiParams(filters, {
@@ -133,16 +146,18 @@ export default function SearchPage({ liked, onLike }) {
         page: nextPage,
         limit: GRID_PAGE,
       })
-      const res = await searchListings(apiParams)
+      const res = await searchListings(apiParams, { signal: controller.signal })
+      if (controller.signal.aborted) return
       const mapped = (res.items || []).map(mapCardDtoToListing)
       setItems((prev) => {
         const existing = new Set(prev.map((p) => p.id))
         return [...prev, ...mapped.filter((m) => !existing.has(m.id))]
       })
       setGridPage(nextPage)
-    } catch {
+    } catch (err) {
+      if (err.name !== 'AbortError') setSearchError('Не удалось загрузить следующую страницу')
     } finally {
-      setLoadingMore(false)
+      if (!controller.signal.aborted) setLoadingMore(false)
     }
   }
 
@@ -153,14 +168,8 @@ export default function SearchPage({ liked, onLike }) {
     setBbox(null)
   }
 
-  useEffect(() => {
-    if (!items.length) return
-    setSelectedId((prev) => {
-      if (prev === null) return null
-      if (prev && (items.some((l) => l.id === prev) || mapPins.some((p) => p.id === prev))) return prev
-      return items[0].id
-    })
-  }, [items, mapPins])
+  const selectedId = preferredId === null || items.some(item => item.id === preferredId) || mapPins.some(pin => pin.id === preferredId)
+    ? preferredId : items[0]?.id
 
   const handleMapMoved = useCallback((nextBbox) => {
     setBbox(nextBbox)
@@ -250,6 +259,7 @@ export default function SearchPage({ liked, onLike }) {
 
         <div className="results-head">
           <h1 aria-live="polite">
+            {!loading && searchError && <span role="alert">{searchError}</span>}
             {loading ? <><Loader2 size={22} className="spin text-blue" /> Ищем места…</> : `${total} ${placesWord(total)} в ${cityIn(filters.loc)}`}
           </h1>
           <div className="results-tools">
@@ -348,13 +358,13 @@ export default function SearchPage({ liked, onLike }) {
         subtitle={filters.q ? `Вещи из поиска: «${filters.q}». Проверьте результат расстановки или добавьте вещи из каталога.` : undefined}
       />
 
-      <FiltersModal
+      {modal && <FiltersModal
         open={modal}
         filters={filters}
         bbox={view === 'map' ? bbox : undefined}
         onClose={() => setModal(false)}
         onApply={(f) => { setModal(false); update(f) }}
-      />
+      />}
     </div>
   )
 }

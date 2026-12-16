@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import Header from './components/Header'
-import { ORNAMENT_VARS } from './components/Ornament'
+import { ORNAMENT_VARS } from './components/ornamentVars'
 import { ToastProvider } from './components/Toast'
 import Hero from './sections/Hero'
 import { Categories, Features, Situations } from './sections/Features'
@@ -14,13 +14,14 @@ import AuthModal from './app/AuthModal'
 import Dashboard from './app/Dashboard'
 import { StoreContext } from './app/store'
 import LoginPage from './pages/LoginPage'
-import ListingPage from './pages/ListingPage'
-import SearchPage from './search/SearchPage'
 import { fetchMe, logoutSession } from './api/auth'
 import { clearTokens, hasAccessToken, setUnauthorizedHandler } from './api/client'
 import { loadGuestFavorites, saveGuestFavorites } from './api/favorites'
 
 const LAST_PHONE_KEY = 'storage-spaces-last-phone'
+
+const ListingPage = lazy(() => import('./pages/ListingPage'))
+const SearchPage = lazy(() => import('./search/SearchPage'))
 
 function loadLastPhone() {
   try {
@@ -254,6 +255,7 @@ export default function App() {
         ) : (
           <StoreContext.Provider value={guestStore}>
             <GuestScrollManager />
+            <Suspense fallback={<p role="status">Загружаем страницу…</p>}>
             <Routes>
               <Route
                 path="/"
@@ -302,6 +304,7 @@ export default function App() {
               <Route path="/notifications" element={<RequireLoginRedirect />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
+            </Suspense>
           </StoreContext.Provider>
         )}
         <AuthModal

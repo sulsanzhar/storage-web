@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Copy, Eye, Grid3x3, Move3d, Plus, RotateCw, Sparkles, Trash2, Wand2 } from 'lucide-react'
-import { useToast } from '../components/Toast'
+import { useToast } from '../components/useToast'
 import StorageScene from './scene'
 import { CATALOG, CATALOG_GROUPS, itemDef, parseItems } from './catalog'
 import { addMany, autoPlace, resolveY, settle, size, stats } from './room'

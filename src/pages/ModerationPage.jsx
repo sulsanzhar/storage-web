@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { AlertTriangle, BrainCircuit, Check, Clock, Eye, Loader2, Rotate3d, ScanEye, ShieldCheck, X } from 'lucide-react'
 import { CornerOrnament } from '../components/Ornament'
-import { useToast } from '../components/Toast'
+import { useToast } from '../components/useToast'
 import { listingsApi as api } from '../api/listings'
 import { formatPrice } from '../app/spaceFit'
 import { typeOf } from '../create/listingForm'
@@ -111,24 +111,28 @@ function QueueItem({ l, reasons, onDecided }) {
 
 export default function ModerationPage() {
   const [tab, setTab] = useState('moderation')
-  const [data, setData] = useState(null)
-  const [error, setError] = useState(null)
-
-  const load = useCallback(async () => {
-    try {
-      setData(await api.getModerationQueue(tab))
-      setError(null)
-    } catch (err) {
-      setError(err.message)
-    }
-  }, [tab])
+  const [version, setVersion] = useState(0)
+  const [result, setResult] = useState(null)
+  const data = result?.tab === tab ? result.data : null
+  const error = result?.tab === tab ? result.error : null
+  const load = useCallback(() => setVersion(n => n + 1), [])
 
   useEffect(() => {
-    setData(null)
-    load()
-    const t = setInterval(load, 20000)
-    return () => clearInterval(t)
-  }, [load])
+    let active = true
+    let timer
+    async function refresh() {
+      try {
+        const response = await api.getModerationQueue(tab)
+        if (active) setResult({ tab, data: response })
+      } catch (err) {
+        if (active) setResult({ tab, error: err.message })
+      } finally {
+        if (active) timer = setTimeout(refresh, 20000)
+      }
+    }
+    void refresh()
+    return () => { active = false; clearTimeout(timer) }
+  }, [tab, version])
 
   return (
     <div className="page pattern-bg">
