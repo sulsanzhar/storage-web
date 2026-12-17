@@ -1,0 +1,225 @@
+.almaty-map-root {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  isolation: isolate;
+}
+
+.almaty-map-canvas {
+  width: 100%;
+  height: 100%;
+  font-family: inherit;
+  background: #e9eef6;
+}
+
+.almaty-map-canvas .leaflet-div-icon {
+  background: none;
+  border: 0;
+}
+
+.almaty-map-canvas .leaflet-control-attribution {
+  font-size: 10px;
+  background: rgba(255, 255, 255, 0.78);
+  padding: 1px 6px;
+  border-top-left-radius: 6px;
+  color: #64748b;
+}
+
+.ss-map-pin {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: #fff;
+  color: var(--ink, #0b1220);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+  box-shadow: 0 4px 14px -3px rgba(15, 23, 42, 0.32);
+  border: 1.5px solid rgba(15, 23, 42, 0.08);
+  transform: translate(-50%, -50%);
+  cursor: pointer;
+  transition: transform 0.15s ease, background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.ss-map-pin:hover,
+.ss-map-pin.is-hover {
+  transform: translate(-50%, -50%) scale(1.08);
+  border-color: var(--blue, #1b5cf2);
+  color: var(--blue, #1b5cf2);
+}
+
+.ss-map-pin.is-active {
+  background: var(--ink, #0b1220);
+  color: #fff;
+  border-color: var(--ink, #0b1220);
+  transform: translate(-50%, -50%) scale(1.08);
+  box-shadow: 0 8px 20px -4px rgba(15, 23, 42, 0.48);
+}
+
+.ss-map-pin.is-out {
+  opacity: 0.55;
+}
+
+.ss-map-cluster {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  background: var(--blue, #1b5cf2);
+  color: #fff;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+  border: 2px solid #fff;
+  box-shadow: 0 6px 16px -4px rgba(27, 92, 242, 0.55);
+  transform: translate(-50%, -50%);
+  cursor: pointer;
+  transition: transform 0.15s ease, background 0.15s ease;
+}
+
+.ss-map-cluster:hover {
+  transform: translate(-50%, -50%) scale(1.08);
+  background: var(--blue-600, #134cd8);
+}
+
+.ss-map-me-wrap {
+  position: relative;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+}
+
+.ss-map-me {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: rgba(27, 92, 242, 0.22);
+  display: grid;
+  place-items: center;
+}
+
+.ss-map-me::after {
+  content: '';
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--blue, #1b5cf2);
+  border: 2.5px solid #fff;
+  box-shadow: 0 2px 6px rgba(27, 92, 242, 0.5);
+}
+
+.ss-map-me-label {
+  margin-top: 4px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: #fff;
+  color: var(--ink, #0b1220);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.18);
+}
+
+.ss-layer-toggle {
+  position: absolute;
+  left: 14px;
+  bottom: 14px;
+  z-index: 420;
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.94);
+  box-shadow: 0 4px 14px -4px rgba(15, 23, 42, 0.24);
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  backdrop-filter: blur(6px);
+}
+
+.ss-layer-toggle button {
+  padding: 5px 10px;
+  border-radius: 7px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--muted, #667085);
+  transition: background 0.15s, color 0.15s;
+}
+
+.ss-layer-toggle button.is-active {
+  background: var(--ink, #0b1220);
+  color: #fff;
+}
+
+/* Fixed corner preview card on landing map so edge pins never clip */
+.map__popup--corner {
+  left: auto;
+  right: 18px;
+  top: auto;
+  bottom: 18px;
+  transform: none;
+  width: 248px;
+  z-index: 6;
+}
+
+.map__popup-close {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: rgba(15, 23, 42, 0.72);
+  color: #fff;
+}
+
+.map__popup-close:hover {
+  background: rgba(15, 23, 42, 0.9);
+}
+
+/* Compact zoom buttons inside AI Space Fit map */
+.agent-map__controls {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 6px 18px -6px rgba(15, 23, 42, 0.25);
+}
+
+.agent-map__controls button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  color: var(--ink, #0b1220);
+}
+
+.agent-map__controls button + button {
+  border-top: 1px solid var(--line, #e6eaf2);
+}
+
+.agent-map__controls button:hover {
+  background: var(--soft, #f5f7fb);
+}
+
+@media (max-width: 760px) {
+  .map__popup--corner {
+    right: 12px;
+    bottom: 12px;
+    width: 210px;
+  }
+}

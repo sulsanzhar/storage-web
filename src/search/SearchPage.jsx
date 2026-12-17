@@ -278,7 +278,58 @@ export default function SearchPage({ liked, onLike }) {
           </div>
         </div>
 
-        {loading ? (
+        {view === 'map' ? (
+          <div className="split">
+            <div className="split__list" style={loading && items.length > 0 ? { opacity: 0.58, transition: 'opacity 0.15s' } : undefined}>
+              {loading && items.length === 0 ? (
+                Array.from({ length: 4 }, (_, i) => <SkeletonCard key={i} />)
+              ) : total === 0 ? (
+                <div className="empty" style={{ padding: '48px 20px' }}>
+                  <span className="empty__icon"><Search size={26} /></span>
+                  <h2>{t('search.emptyTitle')}</h2>
+                  <p>{bbox ? 'В выбранной области карты нет подходящих мест. Отдалите карту или сбросьте область.' : emptyReason(filters)}</p>
+                  <div className="empty__actions">
+                    {bbox && (
+                      <button className="btn btn--primary btn--sm" onClick={() => { setBbox(null); setPage(1) }}>
+                        <RotateCcw size={16} /> Сбросить область карты
+                      </button>
+                    )}
+                    <button className="btn btn--outline btn--sm" onClick={() => resetAll(true)}>
+                      <RotateCcw size={16} /> {t('search.resetFilters')}
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  {items.map((l) => (
+                    <ListingRow key={l.id} l={l} liked={liked.includes(l.id)} onLike={onLike} selected={l.id === selectedId} onSelect={setSelectedId} onHover={setHoverId} on3d={setView3d} fair={l.fair} />
+                  ))}
+                  <div className="pager">
+                    <span>{t('search.shown', { from: (page - 1) * MAP_PAGE + 1, to: Math.min(page * MAP_PAGE, total), total })}</span>
+                    <nav aria-label="Страницы">
+                      <button aria-label="Предыдущая страница" disabled={page === 1} onClick={() => setPage(page - 1)}><ChevronLeft size={16} /></button>
+                      {pageList(page, totalPages).map((n, i) =>
+                        n === '…' ? <span key={`e${i}`} className="pager__gap">…</span> : (
+                          <button key={n} className={n === page ? 'is-active' : ''} aria-current={n === page ? 'page' : undefined} onClick={() => setPage(n)}>{n}</button>
+                        ),
+                      )}
+                      <button aria-label="Следующая страница" disabled={page === totalPages} onClick={() => setPage(page + 1)}><ChevronRight size={16} /></button>
+                    </nav>
+                  </div>
+                </>
+              )}
+            </div>
+            <SearchMap
+              listings={combinedMapItems}
+              selectedId={selectedId}
+              hoverId={hoverId}
+              onSelect={setSelectedId}
+              onOpen={openListing}
+              onMoved={handleMapMoved}
+              locationLabel={filters.loc}
+            />
+          </div>
+        ) : loading ? (
           <div className="lgrid">
             {Array.from({ length: 8 }, (_, i) => <SkeletonCard key={i} />)}
           </div>
@@ -289,11 +340,7 @@ export default function SearchPage({ liked, onLike }) {
             <p>{emptyReason(filters)}</p>
             <div className="empty__actions">
               <button className="btn btn--primary" onClick={() => resetAll(true)}><RotateCcw size={18} /> {t('search.resetFilters')}</button>
-              {view === 'grid' ? (
-                <button className="btn btn--outline" onClick={() => { setView('map'); resetAll(true) }}><MapIcon size={18} /> {t('search.showMap')}</button>
-              ) : (
-                <button className="btn btn--outline" onClick={() => { setView('grid'); resetAll(true) }}><LayoutGrid size={18} /> {t('search.showList')}</button>
-              )}
+              <button className="btn btn--outline" onClick={() => { setView('map'); resetAll(true) }}><MapIcon size={18} /> {t('search.showMap')}</button>
             </div>
             {suggestions.length > 0 && <div className="empty__try">
               <span>{t('search.try')}</span>
@@ -303,7 +350,7 @@ export default function SearchPage({ liked, onLike }) {
               })}
             </div>}
           </div>
-        ) : view === 'grid' ? (
+        ) : (
           <>
             <div className="lgrid">
               {items.map((l) => (
@@ -318,27 +365,6 @@ export default function SearchPage({ liked, onLike }) {
               </div>
             )}
           </>
-        ) : (
-          <div className="split">
-            <div className="split__list">
-              {items.map((l) => (
-                <ListingRow key={l.id} l={l} liked={liked.includes(l.id)} onLike={onLike} selected={l.id === selectedId} onSelect={setSelectedId} onHover={setHoverId} on3d={setView3d} fair={l.fair} />
-              ))}
-              <div className="pager">
-                <span>{t('search.shown', { from: (page - 1) * MAP_PAGE + 1, to: Math.min(page * MAP_PAGE, total), total })}</span>
-                <nav aria-label="Страницы">
-                  <button aria-label="Предыдущая страница" disabled={page === 1} onClick={() => setPage(page - 1)}><ChevronLeft size={16} /></button>
-                  {pageList(page, totalPages).map((n, i) =>
-                    n === '…' ? <span key={`e${i}`} className="pager__gap">…</span> : (
-                      <button key={n} className={n === page ? 'is-active' : ''} aria-current={n === page ? 'page' : undefined} onClick={() => setPage(n)}>{n}</button>
-                    ),
-                  )}
-                  <button aria-label="Следующая страница" disabled={page === totalPages} onClick={() => setPage(page + 1)}><ChevronRight size={16} /></button>
-                </nav>
-              </div>
-            </div>
-            <SearchMap listings={combinedMapItems} selectedId={selectedId} hoverId={hoverId} onSelect={setSelectedId} onOpen={openListing} onMoved={handleMapMoved} />
-          </div>
         )}
       </div>
 

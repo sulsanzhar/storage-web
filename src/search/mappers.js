@@ -97,6 +97,12 @@ export function projectLatLng(lat, lng) {
   ]
 }
 
+export function unprojectXY(x, y) {
+  const lng = MAP_BOUNDS.west + (x / 100) * (MAP_BOUNDS.east - MAP_BOUNDS.west)
+  const lat = MAP_BOUNDS.north - (y / 100) * (MAP_BOUNDS.north - MAP_BOUNDS.south)
+  return { lat: +lat.toFixed(5), lng: +lng.toFixed(5) }
+}
+
 export function computeBboxFromPanZoom(pan, zoom, viewportWidth = 600, viewportHeight = 460) {
   const latSpan = (MAP_BOUNDS.north - MAP_BOUNDS.south) / zoom
   const lngSpan = (MAP_BOUNDS.east - MAP_BOUNDS.west) / zoom
@@ -311,6 +317,8 @@ export function mapAssistantResponse(res) {
     price: item.price,
     area: item.area,
     tags: (item.amenities || []).map((a) => SHORT_AMEN_TAGS[a]).filter(Boolean).slice(0, 3),
+    lat: item.lat,
+    lng: item.lng,
     angle: screenAngle(origin, { lat: item.lat, lng: item.lng }),
   }))
 
