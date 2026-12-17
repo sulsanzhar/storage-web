@@ -1,30 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Globe, List, Map as MapIcon, Minus, Navigation, Plus, Scan, Star } from 'lucide-react'
+import { Globe, List, Map as MapIcon, Minus, Navigation, Plus, Scan, Star, X } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { CITIES, MAP_COUNTS, MAP_FILTERS, MAP_PINS, PLACES } from '../data'
 import Dropdown from '../components/Dropdown'
+import AlmatyLeafletMap from '../components/AlmatyLeafletMap'
 import { fetchFacets, fetchMapPins } from '../api/catalog'
-import { CODE_TO_RU_TYPE, projectLatLng, RU_TYPE_TO_CODE } from '../search/mappers'
+import { CODE_TO_RU_TYPE, RU_TYPE_TO_CODE, unprojectXY } from '../search/mappers'
+import { ALMATY_CENTER, CITY_CENTERS, distanceKm } from '../search/geo'
 import { formatPrice } from '../app/spaceFit'
 import { useI18n } from '../i18n'
-
-const ROADS_V = [28.9, 42.1, 58.6, 71.8, 85.9]
-const ROADS_H = [14.9, 36.4, 57.3, 74.2]
-const PARKS = [
-  { x: 26, y: 41, w: 22, h: 30 },
-  { x: 42.6, y: 69, w: 10, h: 20 },
-  { x: 62, y: 30, w: 7, h: 18 },
-  { x: 81, y: 60, w: 14, h: 32 },
-]
-const DISTRICTS = [
-  { name: 'Алатауский', x: 31, y: 7 },
-  { name: 'Жетысуский', x: 64, y: 7 },
-  { name: 'Турксибский', x: 91, y: 9 },
-  { name: 'Медеуский', x: 79, y: 24 },
-  { name: 'Ауэзовский', x: 34, y: 48 },
-  { name: 'Наурызбайский', x: 30, y: 67 },
-  { name: 'Бостандыкский', x: 53, y: 67 },
-]
 
 function pluralPlaces(n) {
   const m10 = n % 10
@@ -35,24 +19,21 @@ function pluralPlaces(n) {
 }
 
 export default function MapSection() {
-  const { t, tr } = useI18n()
+  const { t } = useI18n()
   const [city, setCity] = useState('Алматы')
   const [filter, setFilter] = useState('Все')
   const [selected, setSelected] = useState(1)
-  const [zoom, setZoom] = useState(1)
   const [livePins, setLivePins] = useState(null)
   const [liveFacets, setLiveFacets] = useState(null)
-  const viewportRef = useRef(null)
+  const [me, setMe] = useState(ALMATY_CENTER)
+  const mapApiRef = useRef(null)
 
-  useEffect(() => {
-    const el = viewportRef.current
-    if (el) el.scrollLeft = (el.scrollWidth - el.clientWidth) * 0.55
-  }, [])
+  const cityCenter = CITY_CENTERS[city] || ALMATY_CENTER
 
   useEffect(() => {
     const controller = new AbortController()
     const apiCity = city === 'Алматы' ? 'Almaty' : city
-    const typeCode = filter !== 'Все' ? RU_TYPE_TO_CODE[filter] : undefined
+    const typeCode = filter !== 'Все' ? (RU_TYPE_TO_CODE[filter] || (filter === 'Склад' ? 'BOX' : undefined)) : undefined
 
     Promise.all([
       fetchFacets(apiCity, { signal: controller.signal }),
@@ -60,21 +41,20 @@ export default function MapSection() {
     ])
       .then(([facetsRes, pinsRes]) => {
         setLiveFacets(facetsRes)
-        const mapped = (pinsRes || []).slice(0, 30).map((pin) => {
-          const [x, y] = projectLatLng(pin.lat, pin.lng)
-          return {
-            id: pin.id,
-            x,
-            y,
-            type: CODE_TO_RU_TYPE[pin.type] || pin.type,
-            price: formatPrice(pin.price),
-            title: pin.title || `${CODE_TO_RU_TYPE[pin.type] || pin.type}`,
-            size: pin.area ? `${pin.area} м²` : '',
-            img: pin.coverUrl || '/demo/place-1.jpg',
-          }
-        })
+        const mapped = (pinsRes || []).slice(0, 120).map((pin) => ({
+          id: pin.id,
+          lat: pin.lat,
+          lng: pin.lng,
+          rawPrice: pin.price,
+          type: CODE_TO_RU_TYPE[pin.type] || pin.type,
+          price: formatPrice(pin.price),
+          title: pin.title || `${CODE_TO_RU_TYPE[pin.type] || pin.type}`,
+          size: pin.area ? `${pin.area} м²` : '',
+          img: pin.coverUrl || '/demo/place-1.jpg',
+        }))
         setLivePins(mapped)
         if (mapped.length) setSelected(mapped[0].id)
+        else setSelected(null)
       })
       .catch(() => {})
 
@@ -83,8 +63,28 @@ export default function MapSection() {
 
   const pins = useMemo(() => {
     if (livePins) return livePins
-    return MAP_PINS.filter((p) => filter === 'Все' || p.type === filter)
+    return MAP_PINS.filter((p) => filter === 'Все' || p.type === filter).map((p) => {
+      const { lat, lng } = unprojectXY(p.x, p.y)
+      return {
+        ...p,
+        lat,
+        lng,
+        rawPrice: Number(String(p.price).replace(/\s+/g, '')) || 0,
+      }
+    })
   }, [livePins, filter])
+
+  const leafletPins = useMemo(
+    () =>
+      pins.map((p) => ({
+        id: p.id,
+        lat: p.lat,
+        lng: p.lng,
+        price: p.rawPrice,
+        label: `${p.price} ₸`,
+      })),
+    [pins],
+  )
 
   const active = pins.find((p) => p.id === selected)
   const place = active
@@ -102,11 +102,34 @@ export default function MapSection() {
   const count = useMemo(() => {
     if (liveFacets) {
       if (filter === 'Все') return liveFacets.total ?? 0
-      const code = RU_TYPE_TO_CODE[filter]
+      const code = RU_TYPE_TO_CODE[filter] || (filter === 'Склад' ? 'BOX' : undefined)
       return code ? (liveFacets.byType?.[code] ?? 0) : 0
     }
     return city === 'Алматы' ? MAP_COUNTS[filter] : 0
   }, [liveFacets, city, filter])
+
+  const locateMe = () => {
+    if (!navigator.geolocation) {
+      mapApiRef.current?.flyTo(cityCenter.lat, cityCenter.lng, 12)
+      return
+    }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const pt = { lat: pos.coords.latitude, lng: pos.coords.longitude }
+        if (distanceKm(pt, cityCenter) < 40) {
+          setMe(pt)
+          mapApiRef.current?.flyTo(pt.lat, pt.lng, 14)
+        } else {
+          setMe(cityCenter)
+          mapApiRef.current?.flyTo(cityCenter.lat, cityCenter.lng, 12)
+        }
+      },
+      () => {
+        mapApiRef.current?.flyTo(cityCenter.lat, cityCenter.lng, 12)
+      },
+      { timeout: 6000 },
+    )
+  }
 
   return (
     <section className="section pattern-bg" id="map">
@@ -120,62 +143,45 @@ export default function MapSection() {
         </header>
 
         <div className="map">
-          <div className="map__viewport" ref={viewportRef}>
-            <div className="map__layer" style={{ transform: `scale(${zoom})` }}>
-              {PARKS.map((p, i) => (
-                <span key={i} className="map__park" style={{ left: `${p.x}%`, top: `${p.y}%`, width: `${p.w}%`, height: `${p.h}%` }} />
-              ))}
-              <svg className="map__rivers" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-                <polygon points="44,0 47.5,0 39.5,100 36,100" />
-                <polygon points="67,0 69.5,0 75,100 72.5,100" />
-              </svg>
-              {ROADS_V.map((x) => <span key={x} className="map__road map__road--v" style={{ left: `${x}%` }} />)}
-              {ROADS_H.map((y) => <span key={y} className="map__road map__road--h" style={{ top: `${y}%` }} />)}
-              <svg className="map__mountains" viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true">
-                <polygon points="0,30 0,17 8,6 17,20 26,1 35,18 45,2 54,17 63,1 72,16 82,1 92,14 100,8 100,30" />
-                <polygon className="snow" points="26,1 28.2,4.8 26.8,4.2 25,5" />
-                <polygon className="snow" points="45,2 47.4,5.6 45.6,5.2 43.6,5.8" />
-                <polygon className="snow" points="82,1 84.4,4.8 82.6,4.4 80.8,5" />
-              </svg>
-              {DISTRICTS.map((d) => (
-                <span key={d.name} className="map__district" style={{ left: `${d.x}%`, top: `${d.y}%` }}>{d.name}</span>
-              ))}
-              <span className="map__me" style={{ left: '56.5%', top: '52.8%' }} aria-label="Вы здесь" />
-              {pins.map((p) => (
-                <button
-                  key={p.id}
-                  className={`map__pin ${p.id === selected ? 'is-active' : ''}`}
-                  style={{ left: `${p.x}%`, top: `${p.y}%` }}
-                  onClick={() => setSelected(p.id)}
-                  aria-label={`${p.type}, ${p.price} тенге в месяц`}
-                >
-                  {p.price} ₸
-                </button>
-              ))}
-              {active && place && (
-                <div className="map__popup" style={{ left: `${active.x}%`, top: `${active.y}%` }}>
-                  <img src={place.img} alt="" />
-                  <div>
-                    <strong>{place.title}</strong>
-                    <p className="price"><b>{active.price} ₸</b> / {t('common.month')}</p>
-                    <p className="map__popup-meta">
-                      {place.size && <span className="chip chip--blue"><Scan size={11} /> {place.size}</span>}
-                      {place.isLive ? (
-                        <Link to={`/listing/${place.id}`} className="btn btn--primary btn--xs">Смотреть</Link>
-                      ) : (
-                        <span className="rating"><Star size={13} /> <b>{place.rating}</b> · {place.reviews}</span>
-                      )}
-                    </p>
-                  </div>
-                </div>
-              )}
-            </div>
+          <div className="map__viewport">
+            <AlmatyLeafletMap
+              center={cityCenter}
+              zoom={12}
+              flyKey={city}
+              pins={leafletPins}
+              selectedId={selected}
+              onSelectPin={setSelected}
+              me={city === 'Алматы' ? me : cityCenter}
+              layerToggleBottomLeft={false}
+              mapApiRef={mapApiRef}
+            />
           </div>
+
+          {active && place && (
+            <div className="map__popup map__popup--corner">
+              <button type="button" className="map__popup-close" aria-label="Закрыть" onClick={() => setSelected(null)}>
+                <X size={13} />
+              </button>
+              <img src={place.img} alt="" />
+              <div>
+                <strong>{place.title}</strong>
+                <p className="price"><b>{active.price} ₸</b> / {t('common.month')}</p>
+                <p className="map__popup-meta">
+                  {place.size && <span className="chip chip--blue"><Scan size={11} /> {place.size}</span>}
+                  {place.isLive ? (
+                    <Link to={`/listing/${place.id}`} className="btn btn--primary btn--xs">Смотреть</Link>
+                  ) : (
+                    <span className="rating"><Star size={13} /> <b>{place.rating}</b> · {place.reviews}</span>
+                  )}
+                </p>
+              </div>
+            </div>
+          )}
 
           <aside className="map__panel">
             <Dropdown icon={<Globe size={17} />} label="Город" value={city} options={CITIES} onChange={setCity} className="field--compact" />
             <h3>{count} {pluralPlaces(count)} на карте</h3>
-            <p className="map__soon">{city === 'Алматы' ? 'Скоро: Астана, Шымкент и другие города' : `${city} — скоро на карте`}</p>
+            <p className="map__soon">{city === 'Алматы' ? 'Интерактивная карта Алматы · крутите колесо или жмите + / −' : `${city} — скоро появятся объявления`}</p>
             <div className="map__filters">
               {MAP_FILTERS.map((f) => (
                 <button key={f} className={f === filter ? 'is-active' : ''} aria-pressed={f === filter} onClick={() => setFilter(f)}>{f}</button>
@@ -191,10 +197,10 @@ export default function MapSection() {
 
           <div className="map__controls">
             <div className="map__zoom">
-              <button aria-label="Приблизить" onClick={() => setZoom((z) => Math.min(1.6, +(z + 0.2).toFixed(1)))}><Plus size={18} /></button>
-              <button aria-label="Отдалить" onClick={() => setZoom((z) => Math.max(1, +(z - 0.2).toFixed(1)))}><Minus size={18} /></button>
+              <button type="button" aria-label="Приблизить" onClick={() => mapApiRef.current?.zoomIn()}><Plus size={18} /></button>
+              <button type="button" aria-label="Отдалить" onClick={() => mapApiRef.current?.zoomOut()}><Minus size={18} /></button>
             </div>
-            <button className="map__locate" aria-label="Моё местоположение" onClick={() => { setZoom(1); setFilter('Все') }}>
+            <button type="button" className="map__locate" aria-label="Моё местоположение" onClick={locateMe}>
               <Navigation size={17} />
             </button>
           </div>

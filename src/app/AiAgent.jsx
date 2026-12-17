@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  Camera, ChevronDown, Clock, Filter, Flame, Info, Loader2, MapPin, Navigation, Pencil, Plus, ShieldCheck,
+  Camera, ChevronDown, Clock, Filter, Flame, Info, Loader2, MapPin, Minus, Navigation, Pencil, Plus, ShieldCheck,
   Sparkles, Video, X, Droplets,
 } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import Modal from '../components/Modal'
 import Dropdown from '../components/Dropdown'
+import AlmatyLeafletMap from '../components/AlmatyLeafletMap'
 import useClickOutside from '../components/useClickOutside'
 import { DEMO_QUERY, RADII, SAMPLE_PHOTOS } from './appData'
 import { formatPrice } from './spaceFit'
@@ -64,37 +65,44 @@ function pinsWithoutOverlap(places, scale, active, label) {
   return placed
 }
 
-function AgentMap({ radius, places, active, onPick, label = 'Вы здесь', className = '' }) {
-  const r = radius.km === Infinity ? null : (radius.km / radius.scale) * BASE_R
+function AgentMap({ origin, radius, places, active, onPick, label = 'Вы здесь', className = '' }) {
+  const mapApiRef = useRef(null)
+  const zoomByRadius = { 1: 14, 3: 13, 5: 12, 10: 11 }
+  const zoom = zoomByRadius[radius?.km] || 11
+  const pins = useMemo(
+    () =>
+      (places || [])
+        .filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lng))
+        .map((p) => ({
+          id: p.id,
+          lat: p.lat,
+          lng: p.lng,
+          price: p.price,
+          label: `${p.km} км`,
+          dimmed: Number.isFinite(radius?.km) && p.km > radius.km,
+        })),
+    [places, radius?.km],
+  )
+
   return (
     <div className={`agent-map ${className}`} aria-label="Карта ближайших мест">
-      <svg viewBox={`0 0 ${MAP_W} ${MAP_H}`} preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-        <rect width={MAP_W} height={MAP_H} fill="#e9eef6" />
-        <ellipse cx="578" cy="240" rx="62" ry="42" fill="#d6eadb" />
-        <ellipse cx="90" cy="360" rx="70" ry="40" fill="#d6eadb" />
-        {[225, 479].map((x) => <rect key={x} x={x} y="0" width="9" height={MAP_H} fill="#fff" />)}
-        {[120, 205].map((y) => <rect key={y} x="0" y={y} width={MAP_W} height="9" fill="#fff" />)}
-        <path d="M0 190 L122 8" stroke="#fff" strokeWidth="7" />
-        {r && <circle cx={CENTER.x} cy={CENTER.y} r={r} fill="rgba(59,107,246,.12)" stroke="#7d9cf0" strokeWidth="1.5" strokeDasharray="5 5" />}
-      </svg>
-      <div className="agent-map__me" style={{ left: `${(CENTER.x / MAP_W) * 100}%`, top: `${(CENTER.y / MAP_H) * 100}%` }}>
-        <span />
-        <em>{label}</em>
+      <AlmatyLeafletMap
+        center={origin}
+        zoom={zoom}
+        flyKey={`${origin.lat},${origin.lng},${radius?.km}`}
+        pins={pins}
+        selectedId={active}
+        onSelectPin={onPick}
+        me={{ lat: origin.lat, lng: origin.lng, label }}
+        radiusKm={Number.isFinite(radius?.km) ? radius.km : null}
+        enableClustering={pins.length > 18}
+        showLayerToggle={false}
+        mapApiRef={mapApiRef}
+      />
+      <div className="agent-map__controls">
+        <button type="button" aria-label="Приблизить" onClick={() => mapApiRef.current?.zoomIn()}><Plus size={16} /></button>
+        <button type="button" aria-label="Отдалить" onClick={() => mapApiRef.current?.zoomOut()}><Minus size={16} /></button>
       </div>
-      {pinsWithoutOverlap(places, radius.scale, active, label).map(({ p, pos }) => {
-        const inside = p.km <= radius.km
-        return (
-          <button
-            key={p.id}
-            className={`agent-pin ${active === p.id ? 'is-active' : ''} ${inside ? '' : 'is-out'}`}
-            style={{ left: `${(pos.x / MAP_W) * 100}%`, top: `${(pos.y / MAP_H) * 100}%` }}
-            onClick={() => onPick(p.id)}
-            aria-label={`${p.title}, ${p.km} км`}
-          >
-            <MapPin size={12} /> {p.km} км
-          </button>
-        )
-      })}
     </div>
   )
 }
@@ -215,7 +223,7 @@ function AgentForm({ data, setData, onSubmit, loading, slow }) {
           </div>
         </div>
 
-        <AgentMap radius={radius} places={places} active={active} onPick={setActive} label={meLabel(origin)} />
+        <AgentMap origin={origin} radius={radius} places={places} active={active} onPick={setActive} label={meLabel(origin)} />
       </div>
 
       <button type="submit" className="btn btn--gradient btn--block btn--lg" disabled={loading || !data.text.trim()}>
@@ -303,7 +311,7 @@ function Results({ result, onOpen }) {
         <SortSelect value={sort} onChange={setSort} />
       </div>
 
-      <AgentMap radius={radius} places={found} active={active} onPick={pick} label={meLabel(origin)} className="agent-map--result" />
+      <AgentMap origin={origin} radius={radius} places={found} active={active} onPick={pick} label={meLabel(origin)} className="agent-map--result" />
 
       {found.length === 0 ? (
         <p className="result__empty">В радиусе {radius.label} пока нет подходящих мест. Расширьте радиус или смягчите условия.</p>

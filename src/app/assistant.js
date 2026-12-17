@@ -52,6 +52,8 @@ export async function fetchNearbyPreview(origin, { limit = 30, signal } = {}) {
     km: item.distanceKm ?? 0,
     price: item.price,
     area: item.area,
+    lat: item.lat,
+    lng: item.lng,
     angle: screenAngle(origin, { lat: item.lat, lng: item.lng }),
   }))
 }
