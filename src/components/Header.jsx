@@ -30,29 +30,31 @@ export default function Header({ lang, onLang, onAuth }) {
   }, [open])
 
   return (
-    <header className={`header ${scrolled ? 'is-scrolled' : ''}`}>
-      <div className="container header__inner">
-        <Logo />
+    <>
+      <header className={`header ${scrolled ? 'is-scrolled' : ''}`}>
+        <div className="container header__inner">
+          <Logo />
 
-        <nav className="header__nav" aria-label="Основная навигация">
-          {NAV_LINKS.map((l) => (
-            <Link key={l.label} to={toNavHref(l.href)} className="header__link">
-              {l.ai && <Sparkles size={15} className="text-violet" />}
-              {tr(l.label)}
-            </Link>
-          ))}
-        </nav>
+          <nav className="header__nav" aria-label="Основная навигация">
+            {NAV_LINKS.map((l) => (
+              <Link key={l.label} to={toNavHref(l.href)} className="header__link">
+                {l.ai && <Sparkles size={15} className="text-violet" />}
+                {tr(l.label)}
+              </Link>
+            ))}
+          </nav>
 
-        <div className="header__actions">
-          <LangSwitch value={lang} onChange={onLang} />
-          <button className="btn btn--outline btn--sm" onClick={() => onAuth('login')}>{t('nav.login')}</button>
-          <button className="btn btn--primary btn--sm" onClick={() => onAuth('signup')}>{t('nav.signup')}</button>
+          <div className="header__actions">
+            <LangSwitch value={lang} onChange={onLang} />
+            <button className="btn btn--outline btn--sm" onClick={() => onAuth('login')}>{t('nav.login')}</button>
+            <button className="btn btn--primary btn--sm" onClick={() => onAuth('signup')}>{t('nav.signup')}</button>
+          </div>
+
+          <button className="header__burger" aria-label={open ? t('nav.closeMenu') : t('nav.openMenu')} aria-expanded={open} onClick={() => setOpen(!open)}>
+            {open ? <X size={22} /> : <Menu size={22} />}
+          </button>
         </div>
-
-        <button className="header__burger" aria-label={open ? t('nav.closeMenu') : t('nav.openMenu')} aria-expanded={open} onClick={() => setOpen(!open)}>
-          {open ? <X size={22} /> : <Menu size={22} />}
-        </button>
-      </div>
+      </header>
 
       <div className={`mobile-menu ${open ? 'is-open' : ''}`}>
         <nav className="mobile-menu__nav">
@@ -69,6 +71,6 @@ export default function Header({ lang, onLang, onAuth }) {
           <button className="btn btn--primary" onClick={() => { setOpen(false); onAuth('signup') }}>{t('nav.signup')}</button>
         </div>
       </div>
-    </header>
+    </>
   )
 }
