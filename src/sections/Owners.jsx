@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import { Clock, Plus, TrendingUp, Wallet } from 'lucide-react'
 import warehouseImg from '../assets/warehouse.jpg'
 import { OWNER_STEPS, OWNER_TYPES } from '../data'
@@ -28,7 +29,7 @@ export function Owners() {
                 <li key={ot.label}><Icon name={ot.icon} size={15} /> {tr(ot.label)}</li>
               ))}
             </ul>
-            <a href="#list" className="btn btn--white"><Plus size={18} /> {t('owners.cta')}</a>
+            <Link to="/create" className="btn btn--white"><Plus size={18} /> {t('owners.cta')}</Link>
             <p className="owners__note">
               <Clock size={16} />
               {t('owners.note')}

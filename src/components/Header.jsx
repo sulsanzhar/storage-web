@@ -24,6 +24,9 @@ export default function Header({ lang, onLang, onAuth }) {
 
   useEffect(() => {
     document.body.style.overflow = open ? 'hidden' : ''
+    return () => {
+      document.body.style.overflow = ''
+    }
   }, [open])
 
   return (

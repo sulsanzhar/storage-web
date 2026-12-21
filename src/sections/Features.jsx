@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { ArrowRight, Scan } from 'lucide-react'
 import { CATEGORIES, FEATURES, SITUATIONS } from '../data'
 import Icon from '../components/Icon'
@@ -12,6 +13,15 @@ const CAT_ID_TO_TYPE = {
   container: 'CONTAINER',
   room: 'ROOM',
   basement: 'BASEMENT',
+}
+
+const CAT_ID_TO_SEARCH = {
+  garage: 'Гараж',
+  box: 'Бокс',
+  pantry: 'Кладовая',
+  container: 'Контейнер',
+  room: 'Комната',
+  basement: 'Подвал',
 }
 
 export function Features() {
@@ -59,6 +69,7 @@ export function Situations() {
 
 export function Categories({ active, onSelect }) {
   const { t, tr } = useI18n()
+  const navigate = useNavigate()
   const [counts, setCounts] = useState(null)
 
   useEffect(() => {
@@ -87,7 +98,11 @@ export function Categories({ active, onSelect }) {
                 key={c.id}
                 className={`category ${active === c.id ? 'is-active' : ''}`}
                 aria-pressed={active === c.id}
-                onClick={() => onSelect(c.id)}
+                onClick={() => {
+                  onSelect?.(c.id)
+                  const ruType = CAT_ID_TO_SEARCH[c.id]
+                  navigate(ruType ? `/search?type=${encodeURIComponent(ruType)}` : '/search')
+                }}
               >
                 <span className="icon-box icon-box--lg"><Icon name={c.icon} size={22} /></span>
                 <strong>{tr(c.title)}</strong>

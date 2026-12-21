@@ -34,6 +34,9 @@ export default function AppHeader({ user, lang, onLang, notifications, notifUnre
 
   useEffect(() => {
     document.body.style.overflow = menu === 'mobile' ? 'hidden' : ''
+    return () => {
+      document.body.style.overflow = ''
+    }
   }, [menu])
 
   const { pathname } = useLocation()

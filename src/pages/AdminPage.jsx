@@ -55,7 +55,7 @@ function fmtDateTime(dt) {
 }
 
 function AdminLoginScreen({ currentUser, onAdminLogin, onLogout }) {
-  const [login, setLogin] = useState('+7 700 999 00 00')
+  const [login, setLogin] = useState('')
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -744,12 +744,12 @@ export default function AdminPage({ user, onAdminLogin, onLogout }) {
             <div className="admin-kpi">
               <div className="admin-kpi__top"><span>Пользователи</span><Users size={16} /></div>
               <div className="admin-kpi__val">{stats.users.total}</div>
-              <div className="admin-kpi__sub">Активны: {stats.users.active} · Заблок.: {stats.users.blocked}</div>
+              <div className="admin-kpi__sub">Активны: {stats.users.active} · Заблок.: {stats.users.blocked} · Адм.: {stats.users.admins} · Мод.: {stats.users.moderators}</div>
             </div>
             <div className="admin-kpi">
               <div className="admin-kpi__top"><span>Активные сессии</span><Monitor size={16} /></div>
               <div className="admin-kpi__val">{stats.activeSessions}</div>
-              <div className="admin-kpi__sub">Админы: {stats.users.admins} · Модер.: {stats.users.moderators}</div>
+              <div className="admin-kpi__sub">Авторизованных устройств онлайн</div>
             </div>
             <div className="admin-kpi">
               <div className="admin-kpi__top"><span>Объявления</span><Building2 size={16} /></div>

@@ -49,16 +49,20 @@ function QueueItem({ l, reasons, onDecided }) {
         <div>
           <h3>{f.title}</h3>
           <p>{typeOf(f.type)?.tag || 'Помещение'} · {f.area} м²{f.height ? ` · потолок ${f.height} м` : ''} · {f.price ? formatPrice(f.price) : '—'} ₸ / мес</p>
-          <p>{f.city}, {f.district} · {f.address}</p>
-          <small>Владелец: {l.owner?.name} · {f.owner} · {f.phone}{l.submittedAt ? ` · отправлено ${since(l.submittedAt)}` : ''}</small>
+          <p>{[f.city, f.district].filter(Boolean).join(', ')}{f.address ? ` · ${f.address}` : ''}</p>
+          <small>{[l.owner?.name ? `Владелец: ${l.owner.name}` : '', f.owner, f.phone, l.submittedAt ? `отправлено ${since(l.submittedAt)}` : ''].filter(Boolean).join(' · ')}</small>
         </div>
         <Link to={`/listing/${l.id}${l.status === 'published' ? '' : '?preview=moderator'}`} className="btn btn--outline btn--sm"><Eye size={16} /> Карточка</Link>
       </div>
 
       <ul className="modq__photos">
-        {l.photos.map((p) => (
-          <li key={p.mediaId}><a href={p.url} target="_blank" rel="noreferrer"><img src={p.url} alt="" loading="lazy" />{p.isCover && <span>Обложка</span>}</a></li>
-        ))}
+        {l.photos.length > 0 ? (
+          l.photos.map((p) => (
+            <li key={p.mediaId}><a href={p.url} target="_blank" rel="noreferrer"><img src={p.url} alt="" loading="lazy" />{p.isCover && <span>Обложка</span>}</a></li>
+          ))
+        ) : l.coverUrl ? (
+          <li key="cover"><a href={l.coverUrl} target="_blank" rel="noreferrer"><img src={l.coverUrl} alt="" loading="lazy" /><span>Обложка</span></a></li>
+        ) : null}
       </ul>
 
       <div className="modq__model">
@@ -110,6 +114,9 @@ function QueueItem({ l, reasons, onDecided }) {
 }
 
 export default function ModerationPage() {
+  useEffect(() => {
+    window.scrollTo({ top: 0 })
+  }, [])
   const [tab, setTab] = useState('moderation')
   const [data, setData] = useState(null)
   const [error, setError] = useState(null)
