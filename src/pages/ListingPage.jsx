@@ -285,7 +285,7 @@ export default function ListingPage() {
                   className={`ml-fair ml-fair--${fair.verdict}`}
                   title={`${formatPrice(fair.mae)} ₸`}
                 >
-                  <Sparkles size={14} /> {tr(fair.verdict === 'good' ? 'Выгода' : fair.verdict === 'high' ? 'Выше рынка' : 'Рыночная цена')} · {formatPrice(fair.predicted)} ₸
+                  <Sparkles size={14} /> {tr(fair.verdict === 'good' ? 'Выгодно' : fair.verdict === 'high' ? 'Выше рынка' : 'Рыночная цена')} · ML ~{formatPrice(fair.predicted)} ₸
                 </p>
               )}
               <div className="book__fields">

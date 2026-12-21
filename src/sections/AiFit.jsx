@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { ArrowRight, Box, Search, Send, Sparkles } from 'lucide-react'
 import { useI18n } from '../i18n'
 
@@ -150,9 +151,12 @@ export default function AiFit() {
                 </div>
 
                 <div className="ai__foot">
-                  <a href="#popular" className="btn btn--primary btn--sm">
+                  <Link
+                    to={`/search?area=${result.high <= 5 ? 'lt5' : result.low <= 20 ? '5-20' : result.low <= 40 ? '20-40' : 'gt40'}`}
+                    className="btn btn--primary btn--sm"
+                  >
                     <Search size={17} /> {t('aifit.findPlaces', { low: result.low, high: result.high })} <ArrowRight size={17} />
-                  </a>
+                  </Link>
                   <span>{t('aifit.nearby', { n: result.matches })}</span>
                 </div>
               </>

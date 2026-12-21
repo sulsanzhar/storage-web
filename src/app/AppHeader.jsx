@@ -34,6 +34,9 @@ export default function AppHeader({ user, lang, onLang, notifications, notifUnre
 
   useEffect(() => {
     document.body.style.overflow = menu === 'mobile' ? 'hidden' : ''
+    return () => {
+      document.body.style.overflow = ''
+    }
   }, [menu])
 
   const { pathname } = useLocation()
@@ -136,23 +139,22 @@ export default function AppHeader({ user, lang, onLang, notifications, notifUnre
             </button>
           </div>
         </div>
-
-        <div className={`mobile-menu ${menu === 'mobile' ? 'is-open' : ''}`}>
-          <div className="pop__user">
-            <Avatar name={user.name} photo={user.photo} className="avatar--sm" />
-            <span><strong>{user.name}</strong><small>{user.role}</small></span>
-          </div>
-          <nav className="mobile-menu__nav">
-            {APP_NAV.map((l) => (
-              <Link key={l.label} to={l.to} onClick={close}>{l.label === 'Главная' && <Home size={16} />}{tr(l.label)}</Link>
-            ))}
-          </nav>
-          <div className="mobile-menu__actions">
-            <button className="btn btn--ai" onClick={() => { close(); onOpenAi() }}><Sparkles size={17} /> {t('nav.ai')}</button>
-            <button className="btn btn--outline" onClick={onLogout}><LogOut size={17} /> {t('nav.logout')}</button>
-          </div>
-        </div>
       </header>
+      <div className={`mobile-menu ${menu === 'mobile' ? 'is-open' : ''}`}>
+        <div className="pop__user">
+          <Avatar name={user.name} photo={user.photo} className="avatar--sm" />
+          <span><strong>{user.name}</strong><small>{user.role}</small></span>
+        </div>
+        <nav className="mobile-menu__nav">
+          {APP_NAV.map((l) => (
+            <Link key={l.label} to={l.to} onClick={close}>{l.label === 'Главная' && <Home size={16} />}{tr(l.label)}</Link>
+          ))}
+        </nav>
+        <div className="mobile-menu__actions">
+          <button className="btn btn--ai" onClick={() => { close(); onOpenAi() }}><Sparkles size={17} /> {t('nav.ai')}</button>
+          <button className="btn btn--outline" onClick={onLogout}><LogOut size={17} /> {t('nav.logout')}</button>
+        </div>
+      </div>
       {menu === 'notif' && <div className="page-dim" aria-hidden="true" />}
     </>
   )

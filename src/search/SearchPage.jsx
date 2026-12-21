@@ -239,7 +239,7 @@ export default function SearchPage({ liked, onLike }) {
           />
           <FilterChip label={t('apphero.area')} value={tr(areaOpt.label)} active={filters.area !== 'any'} options={AREA_OPTIONS.map((o) => ({ ...o, label: tr(o.label) }))} selected={filters.area} onChange={(area) => update({ area })} />
           <FilterChip label={t('apphero.term')} value={tr(termOpt.label)} active={filters.term !== 'any'} options={TERM_OPTIONS.map((o) => ({ ...o, label: tr(o.label) }))} selected={filters.term} onChange={(term) => update({ term })} />
-          <FilterChip label={t('search.price', undefined) === 'search.price' ? (tr('Цена') === 'Цена' ? 'Цена' : t('filters.apply') === 'Apply' ? 'Price' : 'Баға') : 'Цена'} value={tr(priceOpt.label)} active={filters.price !== 'any'} options={PRICE_OPTIONS.map((o) => ({ ...o, label: tr(o.label) }))} selected={filters.price} onChange={(price) => update({ price })} />
+          <FilterChip label={t('search.price')} value={tr(priceOpt.label)} active={filters.price !== 'any'} options={PRICE_OPTIONS.map((o) => ({ ...o, label: tr(o.label) }))} selected={filters.price} onChange={(price) => update({ price })} />
           {anyFilter && <button className="link-btn" onClick={() => resetAll(false)}>{t('common.resetAll')}</button>}
         </div>
 

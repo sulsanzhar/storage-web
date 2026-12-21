@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { ArrowRight, Mail, MapPin, MessageSquare, Minus, Phone, Plus, Search, Send, Video } from 'lucide-react'
 import { FAQ, FOOTER_COLUMNS } from '../data'
 import Icon from '../components/Icon'
@@ -83,13 +84,27 @@ export function Cta() {
           <h2>{t('cta.title')}</h2>
           <p>{t('cta.sub')}</p>
           <div className="cta__actions">
-            <a href="#top" className="btn btn--white btn--lg"><Search size={18} /> {t('hero.findBtn')}</a>
-            <a href="#owners" className="btn btn--ghost btn--lg"><Plus size={18} /> {t('owners.cta')}</a>
+            <Link to="/search" className="btn btn--white btn--lg"><Search size={18} /> {t('hero.findBtn')}</Link>
+            <Link to="/create" className="btn btn--ghost btn--lg"><Plus size={18} /> {t('owners.cta')}</Link>
           </div>
         </div>
       </div>
     </section>
   )
+}
+
+const FOOTER_LINK_TO = {
+  'О платформе': '/#top',
+  'Как это работает': '/#how',
+  'AI Space Fit': '/#ai',
+  'Найти помещение': '/search',
+  'Как арендовать': '/#how',
+  'FAQ': '/#faq',
+  'Разместить помещение': '/create',
+  'Правила размещения': '/#faq',
+  'Пользовательское соглашение': '/#faq',
+  'Политика конфиденциальности': '/#faq',
+  'Правила платформы': '/#faq',
 }
 
 export function Footer({ lang, onLang }) {
@@ -117,7 +132,11 @@ export function Footer({ lang, onLang }) {
             <nav key={col.title} className="footer__col" aria-label={tr(col.title)}>
               <h4>{tr(col.title)}</h4>
               <ul>
-                {col.links.map((l) => <li key={l}><a href="#top">{tr(l)}</a></li>)}
+                {col.links.map((l) => (
+                  <li key={l}>
+                    <Link to={FOOTER_LINK_TO[l] || '/#top'}>{tr(l)}</Link>
+                  </li>
+                ))}
               </ul>
             </nav>
           ))}

@@ -1,7 +1,7 @@
 // Amirzhan's module: owner wizard, media, 3D and moderation (storage-backend /api/v1).
 // Built on Sanzhar's apiFetch (JWT from localStorage). Statuses come uppercase from the API
 // (DRAFT, MODERATION, …) and are lower-cased here for the existing UI.
-import { ApiError, apiFetch, getAccessToken } from './client'
+import { apiFetch, getAccessToken } from './client'
 
 const lower = (s) => (typeof s === 'string' ? s.toLowerCase() : s)
 
@@ -19,19 +19,13 @@ function normalize(res) {
   return out
 }
 
-/** multipart upload — apiFetch only sends JSON. Same error shape as apiFetch. */
-async function upload(path, formData) {
-  const token = getAccessToken()
-  const res = await fetch(path, {
+/** multipart upload via apiFetch so 401 token refresh and error handling stay consistent. */
+function upload(path, formData) {
+  return apiFetch(path, {
     method: 'POST',
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
     body: formData,
+    isFormData: true,
   })
-  const json = await res.json().catch(() => null)
-  if (!res.ok) {
-    throw new ApiError(res.status, json?.code || 'HTTP_ERROR', json?.message || `Request failed with status ${res.status}`, json?.details ?? null)
-  }
-  return json
 }
 
 const BASE = '/api/v1'
