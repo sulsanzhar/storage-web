@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, Navigate, useLocation } from 'react-router-dom'
-import { ArrowRight, Bell, Check, Download, KeyRound, Loader2 } from 'lucide-react'
+import { ArrowRight, Bell, Camera, Check, Download, FileText, KeyRound, Loader2, ShieldCheck } from 'lucide-react'
 import { CornerOrnament } from '../components/Ornament'
 import { formatPrice } from '../app/spaceFit'
 import { useStore } from '../app/store'
@@ -8,6 +8,9 @@ import { hasAccessToken } from '../api/client'
 import { fetchRentalById, fetchRentalReceipt, isUuid } from '../api/rentals'
 import { translit } from './CheckoutPage'
 import { daysBetween, daysLabel, details, downloadReceipt, fmtDate, getListing, monthsLabel } from './rentalData'
+import { ContractModal, HandoverModal } from '../shield/ShieldModals'
+import { getHandover } from '../shield/shieldStorage'
+import '../shield/shield.css'
 import place1 from '../assets/place-1.jpg'
 
 export default function SuccessPage() {
@@ -17,6 +20,9 @@ export default function SuccessPage() {
 
   const [remoteRental, setRemoteRental] = useState(null)
   const [loading, setLoading] = useState(() => Boolean(hasAccessToken() && isUuid(rentalId)))
+  const [handover, setHandover] = useState(() => getHandover(rentalId))
+  const [openHandover, setOpenHandover] = useState(false)
+  const [openContract, setOpenContract] = useState(false)
 
   useEffect(() => {
     if (!hasAccessToken() || !isUuid(rentalId)) {
@@ -122,6 +128,27 @@ export default function SuccessPage() {
             </div>
           </div>
 
+          <div className="shield-banner" style={{ textAlign: 'left', marginTop: 18 }}>
+            <span className="shield-banner__icon"><ShieldCheck size={18} /></span>
+            <div className="shield-banner__body">
+              <strong>{handover ? `Акт ${handover.actNumber} · Защита активна` : 'Сделайте фото-акт при заезде'}</strong>
+              <p>
+                {handover
+                  ? `Опись: ${handover.items}`
+                  : '1–4 фото вещей активируют защиту до 500 000 ₸.'}
+              </p>
+              {handover?.photos?.length > 0 && (
+                <div className="shield-photos">
+                  {handover.photos.map((p, i) => <img key={i} src={typeof p === 'string' ? p : p.url} alt={`Акт фото ${i + 1}`} />)}
+                </div>
+              )}
+              <div className="shield-banner__links">
+                <button type="button" onClick={() => setOpenHandover(true)}><Camera size={13} style={{ verticalAlign: '-2px', marginRight: 4 }} />{handover ? 'Изменить акт' : 'Фото-акт'}</button>
+                <button type="button" onClick={() => setOpenContract(true)}><FileText size={13} style={{ verticalAlign: '-2px', marginRight: 4 }} />Договор</button>
+              </div>
+            </div>
+          </div>
+
           <p className="success__remind"><Bell size={16} /> Напомним в колокольчике за 3 дня до окончания аренды</p>
 
           <div className="success__actions">
@@ -130,6 +157,28 @@ export default function SuccessPage() {
           </div>
         </div>
       </div>
+      <HandoverModal
+        open={openHandover}
+        onClose={() => setOpenHandover(false)}
+        rentalId={rental.id}
+        listingTitle={d.fullTitle}
+        initialData={handover}
+        onSaved={(rec) => setHandover(rec)}
+      />
+      <ContractModal
+        open={openContract}
+        onClose={() => setOpenContract(false)}
+        data={{
+          id: rental.id,
+          listing: { title: d.fullTitle, address: d.address },
+          owner: { name: d.owner.short },
+          tenant: { fio: user.name, iin: 'подтверждён при оплате', phone: user.phone },
+          start: fmtDate(rental.start),
+          end: fmtDate(rental.end),
+          months: rental.months,
+          total: rental.paid,
+        }}
+      />
     </div>
   )
 }

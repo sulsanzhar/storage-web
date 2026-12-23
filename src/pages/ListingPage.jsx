@@ -14,6 +14,8 @@ import { fetchListingDetail, fetchListingReviews, fetchSimilarListings } from '.
 import { mapCardDtoToListing, mapDetailDtoToView } from '../search/mappers'
 import { fmtDate, monthsLabel, plural, quote, TERMS, tomorrowIso } from './rentalData'
 import Storage3DModal from '../three/Storage3DModal'
+import { ContractModal, RulesModal } from '../shield/ShieldModals'
+import '../shield/shield.css'
 import { listingsApi } from '../api/listings'
 import { useI18n } from '../i18n'
 
@@ -72,6 +74,8 @@ export default function ListingPage() {
   const [start, setStart] = useState(tomorrowIso())
   const [months, setMonths] = useState(3)
   const [open3d, setOpen3d] = useState(false)
+  const [openRules, setOpenRules] = useState(false)
+  const [openContract, setOpenContract] = useState(false)
 
   const [detail, setDetail] = useState(null)
   const [alike, setAlike] = useState([])
@@ -288,19 +292,13 @@ export default function ListingPage() {
                   <Sparkles size={14} /> {tr(fair.verdict === 'good' ? 'Выгодно' : fair.verdict === 'high' ? 'Выше рынка' : 'Рыночная цена')} · ML ~{formatPrice(fair.predicted)} ₸
                 </p>
               )}
-              <div className="book__fields">
+              <div className="book__fields" style={{ gridTemplateColumns: '1fr' }}>
                 <label>
                   <span>{t('listing.start')}</span>
                   <span className="book__input">
                     <Calendar size={18} />
                     <input type="date" value={start} min={tomorrowIso()} onChange={(e) => e.target.value && setStart(e.target.value)} aria-label={t('listing.start')} />
                   </span>
-                </label>
-                <label>
-                  <span>{t('listing.term')}</span>
-                  <select className="book__input book__select" value={months} onChange={(e) => setMonths(Number(e.target.value))}>
-                    {TERMS.map((trm) => <option key={trm.months} value={trm.months}>{monthsLabel(trm.months)}</option>)}
-                  </select>
                 </label>
               </div>
               <div className="book__terms">
@@ -312,22 +310,31 @@ export default function ListingPage() {
               </div>
               <dl className="book__lines">
                 <div><dt>{formatPrice(d.price)} ₸ × {monthsLabel(months)}</dt><dd>{formatPrice(q.base)} ₸</dd></div>
-                {q.discount > 0 && <div><dt>{t('listing.discount')} ({monthsLabel(months)})</dt><dd className="text-green">−{formatPrice(q.discount)} ₸</dd></div>}
-                <div><dt>{t('listing.serviceFee')}</dt><dd>0 ₸</dd></div>
+                {q.discount > 0 && <div><dt>{t('listing.discount')}</dt><dd className="text-green">−{formatPrice(q.discount)} ₸</dd></div>}
               </dl>
               <div className="book__total"><span>{t('listing.total')}</span><strong>{formatPrice(q.total)} ₸</strong></div>
               {isOwnListing || preview ? (
                 <p className="book__safe">
                   <ShieldCheck size={16} />{' '}
                   {preview
-                    ? 'В режиме предпросмотра бронирование и чат недоступны'
-                    : 'Это ваше объявление — бронирование и чат с самим собой недоступны'}
+                    ? 'Предпросмотр — бронь недоступна'
+                    : 'Ваше объявление'}
                 </p>
               ) : (
                 <>
                   <button className="btn btn--primary btn--block btn--lg" onClick={rent}>{t('listing.rentBtn')}</button>
                   <button className="btn btn--outline btn--block" onClick={messageOwner}><MessageSquare size={18} /> {t('listing.msgOwner')}</button>
-                  <p className="book__safe"><ShieldCheck size={16} /> {t('listing.safeDeal')}</p>
+                  <div className="shield-banner">
+                    <span className="shield-banner__icon"><ShieldCheck size={18} /></span>
+                    <div className="shield-banner__body">
+                      <strong>Storage Shield · до 500 000 ₸</strong>
+                      <p>Эскроу-холд · фото-акт при заезде</p>
+                      <div className="shield-banner__links">
+                        <button type="button" onClick={() => setOpenRules(true)}>Подробнее</button>
+                        <button type="button" onClick={() => setOpenContract(true)}>Образец договора</button>
+                      </div>
+                    </div>
+                  </div>
                 </>
               )}
             </div>
@@ -355,6 +362,22 @@ export default function ListingPage() {
         </div>
       </div>
       <Storage3DModal open={open3d} onClose={() => setOpen3d(false)} listing={d} title={`3D-вид: ${d.fullTitle}`} />
+      <RulesModal open={openRules} onClose={() => setOpenRules(false)} />
+      <ContractModal
+        open={openContract}
+        onClose={() => setOpenContract(false)}
+        readOnly
+        data={{
+          id: d.id,
+          listing: { title: d.fullTitle, address: d.fullAddress },
+          owner: { name: d.owner?.name },
+          tenant: { fio: user?.name || '—', iin: 'указывается при оформлении', phone: user?.phone || '—' },
+          start: fmtDate(start),
+          end: `${monthsLabel(months)} от даты заезда`,
+          months,
+          total: q.total,
+        }}
+      />
     </div>
   )
 }

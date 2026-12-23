@@ -3,6 +3,7 @@ import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-
 import Header from './components/Header'
 import { ORNAMENT_VARS } from './components/Ornament'
 import { ToastProvider } from './components/Toast'
+import ErrorBoundary from './components/ErrorBoundary'
 import Hero from './sections/Hero'
 import { Categories, Features, Situations } from './sections/Features'
 import AiFit from './sections/AiFit'
@@ -342,8 +343,10 @@ function AppInner() {
 
 export default function App() {
   return (
-    <I18nProvider>
-      <AppInner />
-    </I18nProvider>
+    <ErrorBoundary>
+      <I18nProvider>
+        <AppInner />
+      </I18nProvider>
+    </ErrorBoundary>
   )
 }
