@@ -37,18 +37,41 @@ export default function MyRentals({ onOpenAi }) {
         price: Math.round(r.paidAmount / Math.max(1, r.months)),
         status: r.status === 'UPCOMING' ? 'upcoming' : 'active',
       }))
-    : rentals.filter((r) => rentalStatus(r) !== 'done').map((r) => {
-        const l = getListing(r.listingId)
-        const d = details(l)
-        return {
-          ...r,
-          title: d.title,
-          address: `${d.address} · ${d.district}`,
-          img: d.img,
-          price: l.price,
-          status: rentalStatus(r),
-        }
-      })
+    : rentals
+        .filter((r) => {
+          if (r.completed || r.status === 'CANCELLED') return false
+          const end = r.end || r.endDate
+          return end ? end >= todayIso() : true
+        })
+        .map((r) => {
+          const isRemoteShape = Boolean(r.startDate || r.listingTitle)
+          if (isRemoteShape) {
+            return {
+              id: r.id,
+              listingId: r.listingId,
+              start: r.startDate || r.start,
+              end: r.endDate || r.end,
+              code: r.accessCode || r.code || '—',
+              title: r.listingTitle || 'Помещение для хранения',
+              address: r.listingAddress || 'Алматы',
+              img: r.listingCoverUrl || place1,
+              price: Math.round((r.paidAmount ?? r.paid ?? 0) / Math.max(1, r.months || 1)),
+              status: r.status === 'UPCOMING' ? 'upcoming' : 'active',
+            }
+          }
+          const l = getListing(r.listingId)
+          if (!l) return null
+          const d = details(l)
+          return {
+            ...r,
+            title: d.title,
+            address: `${d.address} · ${d.district}`,
+            img: d.img,
+            price: l.price,
+            status: rentalStatus(r),
+          }
+        })
+        .filter(Boolean)
 
   return (
     <section className="section section--rentals" id="rentals">

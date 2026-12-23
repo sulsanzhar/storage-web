@@ -401,14 +401,21 @@ export default class StorageScene {
     const g = new THREE.Group()
     const tex = this.textures
 
-    const floorMat = new THREE.MeshStandardMaterial({ map: tex.get(room.floor, W, D), color: room.floorColor, roughness: 0.92 })
+    const floorMat = new THREE.MeshStandardMaterial({
+      map: tex.get(room.floor, W, D),
+      color: room.floorColor,
+      roughness: 0.92,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    })
     const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, D), floorMat)
     floor.rotation.x = -Math.PI / 2
     floor.receiveShadow = true
     g.add(floor)
 
     const slab = new THREE.Mesh(new THREE.BoxGeometry(W + 0.24, 0.12, D + 0.24), std('#cfd6e1', { roughness: 1 }))
-    slab.position.y = -0.061
+    slab.position.y = -0.08
     slab.receiveShadow = true
     g.add(slab)
 
@@ -449,7 +456,7 @@ export default class StorageScene {
     sun.castShadow = true
     sun.shadow.mapSize.set(1024, 1024)
     const s = Math.max(W, D)
-    Object.assign(sun.shadow.camera, { left: -s, right: s, top: s, bottom: -s, near: 0.5, far: 30 })
+    Object.assign(sun.shadow.camera, { left: -s, right: s, top: s, bottom: -s, near: 0.5, far: Math.max(40, s * 3) })
     sun.shadow.bias = -0.0008
     g.add(sun)
     const bulb = new THREE.PointLight(warm ? 0xffd9a8 : 0xeef4ff, 6, Math.max(W, D) * 2.2, 1.6)
@@ -462,8 +469,8 @@ export default class StorageScene {
 
      
     const pts = []
-    for (let x = -W / 2 + 1; x < W / 2 - 0.01; x += 1) pts.push(x, 0.003, -D / 2, x, 0.003, D / 2)
-    for (let z = -D / 2 + 1; z < D / 2 - 0.01; z += 1) pts.push(-W / 2, 0.003, z, W / 2, 0.003, z)
+    for (let x = -W / 2 + 1; x < W / 2 - 0.01; x += 1) pts.push(x, 0.008, -D / 2, x, 0.008, D / 2)
+    for (let z = -D / 2 + 1; z < D / 2 - 0.01; z += 1) pts.push(-W / 2, 0.008, z, W / 2, 0.008, z)
     const gridGeo = new THREE.BufferGeometry()
     gridGeo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3))
     this.grid = new THREE.LineSegments(gridGeo, new THREE.LineBasicMaterial({ color: 0x1b5cf2, transparent: true, opacity: 0.18 }))

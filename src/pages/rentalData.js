@@ -10,7 +10,8 @@ import { formatPrice } from '../app/spaceFit'
 const IMAGES = [place1, place2, place3, place4, place5, place6]
 
 export function parseDate(iso) {
-  const [y, m, d] = iso.split('-').map(Number)
+  if (!iso || typeof iso !== 'string') return new Date(NaN)
+  const [y, m, d] = iso.slice(0, 10).split('-').map(Number)
   return new Date(y, m - 1, d)
 }
 
@@ -20,7 +21,10 @@ export function toIso(date) {
 }
 
 export function fmtDate(iso) {
-  const [y, m, d] = iso.split('-')
+  if (!iso || typeof iso !== 'string') return '—'
+  const parts = iso.slice(0, 10).split('-')
+  if (parts.length !== 3) return iso
+  const [y, m, d] = parts
   return `${d}.${m}.${y}`
 }
 
@@ -84,16 +88,38 @@ const BASE_REVIEWS = { 1: 32, 2: 21, 3: 15, 4: 18, 5: 9, 6: 11, 7: 6, 8: 14 }
 const AMEN_TAGS = { h24: 'Доступ 24/7', video: 'Видеонаблюдение', security: 'Охрана', heat: 'Отопление', power: 'Розетка 220V', lift: 'Грузовой лифт', dry: 'Сухое помещение', car: 'Подъезд для авто' }
 
 export const shortName = (full) => {
-  const [first, last] = full.split(' ')
-  return `${first} ${last[0]}.`
+  if (!full || typeof full !== 'string') return 'Владелец'
+  const parts = full.trim().split(/\s+/)
+  return parts.length > 1 ? `${parts[0]} ${parts[1][0]}.` : parts[0]
 }
-export const initialsOf = (full) => full.split(' ').map((w) => w[0]).slice(0, 2).join('')
+export const initialsOf = (full) => {
+  if (!full || typeof full !== 'string') return 'ВЛ'
+  return full.trim().split(/\s+/).map((w) => w[0]).slice(0, 2).join('')
+}
 
 export function getListing(id) {
   return LISTINGS.find((l) => l.id === Number(id))
 }
 
 export function details(l) {
+  if (!l) {
+    return {
+      id: '',
+      title: 'Помещение для хранения',
+      fullTitle: 'Помещение для хранения',
+      shortTitle: 'Помещение',
+      address: 'Алматы',
+      district: '',
+      fullAddress: 'Алматы',
+      img: place1,
+      photos: [place1],
+      tags: [],
+      specs: [],
+      description: '',
+      reviews: 0,
+      owner: { name: 'Владелец', short: 'Владелец', initials: 'ВЛ', rating: 5, reviews: 0, response: '~15 мин', months: 1 },
+    }
+  }
   const owner = l.id === 1 ? OWNERS[0] : l.id === 4 ? OWNERS[1] : OWNERS[l.id % OWNERS.length]
   const isGarage = l.type === 'Гараж'
   const district = BASE_DISTRICT[l.id] || DISTRICTS[l.id % DISTRICTS.length]

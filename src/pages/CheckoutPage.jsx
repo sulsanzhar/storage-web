@@ -12,6 +12,8 @@ import { hasAccessToken } from '../api/client'
 import { createBooking, createQuote, isUuid, processPayment } from '../api/rentals'
 import { addMonths, details, fmtDate, getListing, monthsLabel, quote, TERMS, tomorrowIso } from './rentalData'
 import PaymentModal from './PaymentModal'
+import { ContractModal, RulesModal } from '../shield/ShieldModals'
+import '../shield/shield.css'
 import { cardOutcome, newOrderId, TEST_CARDS } from './paymentDemo'
 import place1 from '../assets/place-1.jpg'
 
@@ -170,6 +172,8 @@ export default function CheckoutPage() {
   const [errors, setErrors] = useState({})
   const [paying, setPaying] = useState(false)
   const [payment, setPayment] = useState(null)
+  const [openContract, setOpenContract] = useState(false)
+  const [openRules, setOpenRules] = useState(false)
   const methodsRef = useRef(null)
 
   if (loadingListing) {
@@ -424,8 +428,26 @@ export default function CheckoutPage() {
             <label className={`check check--agree ${errors.agree ? 'is-error' : ''}`}>
               <input type="checkbox" checked={form.agree} onChange={(e) => set({ agree: e.target.checked })} />
               <span className="box">{form.agree && <Check size={12} strokeWidth={3} />}</span>
-              Я принимаю <a href="#contract">договор аренды</a> и <a href="#rules">правила платформы</a>
+              <span>
+                Я принимаю{' '}
+                <button type="button" className="link-btn" style={{ display: 'inline', padding: 0, textDecoration: 'underline' }} onClick={(e) => { e.preventDefault(); setOpenContract(true) }}>договор хранения</button>{' '}
+                и{' '}
+                <button type="button" className="link-btn" style={{ display: 'inline', padding: 0, textDecoration: 'underline' }} onClick={(e) => { e.preventDefault(); setOpenRules(true) }}>защиту Storage Shield</button>
+              </span>
             </label>
+            {errors.agree && <small className="ffield__error" style={{ display: 'block', marginTop: 6 }}>{errors.agree}</small>}
+
+            <div className="shield-banner">
+              <span className="shield-banner__icon"><Lock size={17} /></span>
+              <div className="shield-banner__body">
+                <strong>Storage Shield · до 500 000 ₸</strong>
+                <p>Оплата в эскроу до заезда · фото-акт в приложении</p>
+                <div className="shield-banner__links">
+                  <button type="button" onClick={() => setOpenContract(true)}>Договор</button>
+                  <button type="button" onClick={() => setOpenRules(true)}>Условия</button>
+                </div>
+              </div>
+            </div>
           </div>
 
           <aside className="order">
@@ -455,6 +477,21 @@ export default function CheckoutPage() {
         </div>
       </form>
       {payment && <PaymentModal payment={payment} onSuccess={() => complete(bookingId)} onClose={() => setPayment(null)} onOtherMethod={otherMethod} />}
+      <ContractModal
+        open={openContract}
+        onClose={() => setOpenContract(false)}
+        data={{
+          id: bookingId || d.id,
+          listing: { title: d.fullTitle, address: d.address },
+          owner: { name: d.owner?.name },
+          tenant: { fio: form.fio, iin: form.iin, phone: form.phone },
+          start: fmtDate(start),
+          end: fmtDate(end),
+          months,
+          total: q.total,
+        }}
+      />
+      <RulesModal open={openRules} onClose={() => setOpenRules(false)} />
     </div>
   )
 }

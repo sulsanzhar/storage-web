@@ -189,8 +189,8 @@ function PersonalTab() {
     }
   }
 
-  const active = rentals.filter((r) => rentalStatus(r) !== 'done')
-  const lastEnd = active.map((r) => r.end).sort().at(-1)
+  const active = rentals.filter((r) => !r.completed && r.status !== 'CANCELLED' && rentalStatus({ ...r, start: r.start || r.startDate, end: r.end || r.endDate }) !== 'done')
+  const lastEnd = active.map((r) => r.end || r.endDate).filter(Boolean).sort().at(-1)
   const listingsCount = myListings.length
 
   return (

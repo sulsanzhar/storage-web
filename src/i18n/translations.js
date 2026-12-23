@@ -326,7 +326,7 @@ export const DICT = {
     'hero.pill': 'P2P-платформа частных мест хранения',
     'hero.title1': 'Найдите место для хранения',
     'hero.title2': 'рядом с вами',
-    'hero.lead': 'Арендуйте свободные кладовые, гаражи и другие помещения напрямую у владельцев.',
+    'hero.lead': 'Кладовые, гаражи и боксы напрямую у владельцев.',
     'hero.stat1': 'мест для хранения',
     'hero.stat2': 'Алматы на карте',
     'hero.stat2dt': '8 районов',
@@ -373,7 +373,7 @@ export const DICT = {
     'situations.4.need': 'Обычно нужно: от 10 м²',
 
     'categories.title': 'Что вы хотите арендовать?',
-    'categories.sub': 'Выберите тип помещения — покажем подходящие предложения на странице поиска.',
+    'categories.sub': 'Выберите тип помещения.',
     'categories.watch': 'Смотреть',
     'categories.places': '{n} мест',
 
@@ -426,7 +426,7 @@ export const DICT = {
     'owners.lead': 'Зарабатывайте на помещении, которым вы сейчас не пользуетесь.',
     'owners.canList': 'Можно разместить:',
     'owners.cta': 'Разместить помещение',
-    'owners.note': 'Создание объявления занимает несколько минут: добавьте фотографии, адрес, площадь, описание и стоимость аренды.',
+    'owners.note': 'Публикация занимает пару минут.',
     'listSteps.title': 'Как разместить помещение',
     'listSteps.sub': 'Четыре шага — и ваше помещение начнёт приносить доход.',
     'listSteps.0.title': 'Создайте объявление',
@@ -439,7 +439,7 @@ export const DICT = {
     'listSteps.3.text': 'Управляйте бронированиями через личный кабинет.',
 
     'map.title': 'Места хранения рядом с вами',
-    'map.sub': 'Интерактивная карта: доступные объявления, цены и районы. Начинаем с Алматы — следом другие города Казахстана.',
+    'map.sub': 'Свободные места, цены и районы Алматы.',
     'map.openSearch': 'Открыть поиск на карте',
     'map.foundInCity': 'Найдено в городе {city}',
 
@@ -528,7 +528,7 @@ export const DICT = {
     'listing.toFav': 'В избранное',
     'listing.desc': 'Описание',
     'listing.tourTitle': '3D-тур по помещению',
-    'listing.tourSub': 'Посмотрите изнутри и расставьте свои вещи — диван, коробки, шины — чтобы проверить, всё ли поместится',
+    'listing.tourSub': 'Оцените объём и расставьте вещи внутри.',
     'listing.open3d': 'Открыть 3D',
     'listing.reviews': 'Отзывы арендаторов',
     'listing.noReviews': 'Пока нет текстовых отзывов — отзыв можно оставить после завершённой аренды.',
@@ -670,7 +670,7 @@ export const DICT = {
     'hero.pill': 'Жеке сақтау орындарының P2P-платформасы',
     'hero.title1': 'Заттарыңызды сақтайтын орынды',
     'hero.title2': 'жаныңыздан табыңыз',
-    'hero.lead': 'Бос қоймаларды, гараждарды және басқа бөлмелерді иелерінен тікелей жалға алыңыз.',
+    'hero.lead': 'Қойма, гараж және бокстар — иелерінен тікелей.',
     'hero.stat1': 'сақтау орны',
     'hero.stat2': 'Алматы картада',
     'hero.stat2dt': '8 аудан',
@@ -717,7 +717,7 @@ export const DICT = {
     'situations.4.need': 'Әдетте: 10 м² бастап',
 
     'categories.title': 'Қандай орын жалдағыңыз келеді?',
-    'categories.sub': 'Орын түрін таңдаңыз — іздеу бетінде сәйкес нұсқаларды көрсетеміз.',
+    'categories.sub': 'Орын түрін таңдаңыз.',
     'categories.watch': 'Қарау',
     'categories.places': '{n} орын',
 
@@ -770,7 +770,7 @@ export const DICT = {
     'owners.lead': 'Қазір пайдаланбай тұрған бөлмеңізден табыс табыңыз.',
     'owners.canList': 'Орналастыруға болады:',
     'owners.cta': 'Орынды орналастыру',
-    'owners.note': 'Хабарландыру жасау бірнеше минут алады: фото, мекенжай, аудан, сипаттама және бағаны қосыңыз.',
+    'owners.note': 'Жариялау бірнеше минут алады.',
     'listSteps.title': 'Орынды қалай орналастыруға болады',
     'listSteps.sub': 'Төрт қадам — бос орныңыз табыс әкеле бастайды.',
     'listSteps.0.title': 'Хабарландыру жасаңыз',
@@ -783,7 +783,7 @@ export const DICT = {
     'listSteps.3.text': 'Жеке кабинет арқылы жалдауларды басқарыңыз.',
 
     'map.title': 'Жаныңыздағы сақтау орындары',
-    'map.sub': 'Интерактивті карта: қолжетімді орындар, бағалар және аудандар.',
+    'map.sub': 'Алматыдағы бос орындар мен бағалар.',
     'map.openSearch': 'Картадан іздеуді ашу',
     'map.foundInCity': '{city} қаласынан табылды',
 
@@ -872,7 +872,7 @@ export const DICT = {
     'listing.toFav': 'Таңдаулыға',
     'listing.desc': 'Сипаттама',
     'listing.tourTitle': 'Бөлмеге 3D-тур',
-    'listing.tourSub': 'Ішін қарап, диван, қорап немесе дөңгелектерді орналастырып тексеріңіз',
+    'listing.tourSub': 'Ішін қарап, заттарды орналастырып тексеріңіз.',
     'listing.open3d': '3D ашу',
     'listing.reviews': 'Жалға алушылар пікірлері',
     'listing.noReviews': 'Әзірге мәтіндік пікір жоқ — пікірді жалдау аяқталған соң қалдыруға болады.',
@@ -1014,7 +1014,7 @@ export const DICT = {
     'hero.pill': 'Peer-to-peer private storage platform',
     'hero.title1': 'Find storage space',
     'hero.title2': 'near you',
-    'hero.lead': 'Rent spare pantries, garages, and storage spaces directly from private owners.',
+    'hero.lead': 'Pantries, garages, and boxes directly from owners.',
     'hero.stat1': 'storage spaces',
     'hero.stat2': 'Almaty on the map',
     'hero.stat2dt': '8 districts',
@@ -1061,7 +1061,7 @@ export const DICT = {
     'situations.4.need': 'Usually needed: 10+ m²',
 
     'categories.title': 'What would you like to rent?',
-    'categories.sub': 'Pick a space type to browse matching listings in the catalogue.',
+    'categories.sub': 'Choose a space type.',
     'categories.watch': 'Browse',
     'categories.places': '{n} spaces',
 
@@ -1114,7 +1114,7 @@ export const DICT = {
     'owners.lead': 'Earn monthly income from a space you are not using.',
     'owners.canList': 'You can list:',
     'owners.cta': 'List your space',
-    'owners.note': 'Creating a listing takes just a few minutes: add photos, address, area, rules, and monthly price.',
+    'owners.note': 'Publishing takes just a couple of minutes.',
     'listSteps.title': 'How to list a space',
     'listSteps.sub': 'Four steps to start earning from your unused space.',
     'listSteps.0.title': 'Create a listing',
@@ -1127,7 +1127,7 @@ export const DICT = {
     'listSteps.3.text': 'Manage bookings and payouts from your dashboard.',
 
     'map.title': 'Storage spaces near you',
-    'map.sub': 'Interactive map: available listings, prices, and districts across Almaty and Kazakhstan.',
+    'map.sub': 'Available spaces, prices, and districts in Almaty.',
     'map.openSearch': 'Open map search',
     'map.foundInCity': 'Found in {city}',
 
@@ -1216,7 +1216,7 @@ export const DICT = {
     'listing.toFav': 'Save',
     'listing.desc': 'Description',
     'listing.tourTitle': '3D Room Tour',
-    'listing.tourSub': 'Look inside and place your sofa, boxes, or tires to verify everything fits',
+    'listing.tourSub': 'Preview layout and place items inside.',
     'listing.open3d': 'Open 3D',
     'listing.reviews': 'Renter reviews',
     'listing.noReviews': 'No written reviews yet — reviews can be left after a completed rental.',

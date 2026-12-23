@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
-  AlertTriangle, Archive, Check, CheckCheck, ChevronDown, ChevronUp, Clock, Eye, FileText, Heart, Image as ImageIcon,
-  Inbox, KeyRound, MapPin, MessageSquare, MoreHorizontal, Pencil, Plus, RotateCcw, Search, Star, Trash2,
+  AlertTriangle, Archive, Camera, Check, CheckCheck, ChevronDown, ChevronUp, Clock, Eye, FileText, Heart, Image as ImageIcon,
+  Inbox, KeyRound, MapPin, MessageSquare, MoreHorizontal, Pencil, Plus, RotateCcw, Search, ShieldCheck, Star, Trash2,
 } from 'lucide-react'
 import Icon from '../components/Icon'
 import { useToast } from '../components/Toast'
@@ -22,6 +22,9 @@ import place1 from '../assets/place-1.jpg'
 import { mapCardDtoToListing } from '../search/mappers'
 import { listingsApi } from '../api/listings'
 import ReviewModal from './ReviewModal'
+import { ContractModal, HandoverModal } from '../shield/ShieldModals'
+import { getHandover } from '../shield/shieldStorage'
+import '../shield/shield.css'
 import {
   daysBetween, daysLabel, details, downloadReceipt, fmtDate, getListing, initialsOf, LISTING_STATUSES,
   rentalStatus, todayIso,
@@ -33,27 +36,27 @@ const TABS = [
   { id: 'favorites', labelKey: 'profile.favorites', Icon: () => <Heart size={18} /> },
 ]
 
-function RentalCard({ r, onMessage, onRate, onDownload }) {
+function RentalCard({ r, handover, onMessage, onRate, onDownload, onContract, onHandover }) {
   const navigate = useNavigate()
-  const isRemote = Boolean(r.isRemote)
+  const isRemote = Boolean(r.isRemote || r.startDate || r.listingTitle)
   const listing = isRemote ? null : getListing(r.listingId)
   const d = isRemote
     ? {
         id: r.listingId,
-        title: r.listingTitle,
+        title: r.listingTitle || 'Помещение для хранения',
         img: r.listingCoverUrl || place1,
-        address: r.listingAddress,
+        address: r.listingAddress || 'Алматы',
         owner: { short: r.ownerContact?.name || 'Владелец' },
       }
     : details(listing)
 
+  const start = isRemote ? (r.startDate || r.start) : r.start
+  const end = isRemote ? (r.endDate || r.end) : r.end
   const status = isRemote
     ? (r.completed ? 'done' : r.status === 'UPCOMING' ? 'upcoming' : 'active')
-    : rentalStatus(r)
-  const start = isRemote ? r.startDate : r.start
-  const end = isRemote ? r.endDate : r.end
-  const paid = isRemote ? r.paidAmount : r.paid
-  const code = isRemote ? r.accessCode : r.code
+    : rentalStatus({ ...r, start, end })
+  const paid = isRemote ? (r.paidAmount ?? r.paid ?? 0) : r.paid
+  const code = isRemote ? (r.accessCode || r.code || '—') : r.code
   const rating = isRemote ? (r.review?.rating || 0) : r.rating
 
   const total = Math.max(1, daysBetween(start, end))
@@ -93,16 +96,36 @@ function RentalCard({ r, onMessage, onRate, onDownload }) {
           </button>
         )}
 
+        <div className="shield-mini">
+          <ShieldCheck size={15} />
+          <span>
+            {handover
+              ? <><strong>Storage Shield активен</strong> · {handover.actNumber}</>
+              : <><strong>Storage Shield до 500 000 ₸</strong> · сделайте фото-акт при заезде</>}
+          </span>
+          <button type="button" onClick={() => onHandover(r, d)}>
+            {handover ? 'Открыть фото-акт' : 'Сделать фото-акт'}
+          </button>
+        </div>
+        {handover?.photos?.length > 0 && (
+          <div className="shield-photos">
+            {handover.photos.map((p, i) => <img key={i} src={typeof p === 'string' ? p : p.url} alt={`Акт ${i + 1}`} />)}
+          </div>
+        )}
+
         <div className="rcard__actions">
           {status === 'done' ? (
             <>
               {!rating && <button className="btn btn--primary btn--sm" onClick={() => onRate(r, 0)}><Star size={17} /> Оценить аренду</button>}
               <button className="btn btn--outline btn--sm" onClick={() => onDownload(r, listing)}><FileText size={17} /> Квитанция</button>
+              <button className="btn btn--outline btn--sm" onClick={() => onContract(r, d)}><ShieldCheck size={17} /> Договор</button>
               <button className="btn btn--outline btn--sm" onClick={() => navigate(`/listing/${d.id}`)}><RotateCcw size={17} /> Арендовать снова</button>
             </>
           ) : (
             <>
               <button className="btn btn--primary btn--sm" onClick={() => navigate(`/checkout/${d.id}?start=${end}&months=1`)}><RotateCcw size={17} /> Продлить аренду</button>
+              <button className="btn btn--outline btn--sm" onClick={() => onHandover(r, d)}><Camera size={17} /> Фото-акт</button>
+              <button className="btn btn--outline btn--sm" onClick={() => onContract(r, d)}><ShieldCheck size={17} /> Договор</button>
               <button className="btn btn--outline btn--sm" onClick={() => onDownload(r, listing)}><FileText size={17} /> Квитанция</button>
               <button className="btn btn--outline btn--sm" onClick={() => onMessage(r)}><MessageSquare size={17} /> Написать владельцу</button>
             </>
@@ -114,11 +137,14 @@ function RentalCard({ r, onMessage, onRate, onDownload }) {
 }
 
 function RentalsTab() {
-  const { rentals, updateRental } = useStore()
+  const { user, rentals, updateRental } = useStore()
   const toast = useToast()
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const [remoteRentals, setRemoteRentals] = useState(null)
+  const [handoverTick, setHandoverTick] = useState(0)
+  const [handoverCtx, setHandoverCtx] = useState(null)
+  const [contractCtx, setContractCtx] = useState(null)
 
   useEffect(() => {
     if (!hasAccessToken()) return
@@ -171,13 +197,44 @@ function RentalsTab() {
     <div className="rlist">
       {sorted.map((r) => (
         <RentalCard
-          key={r.id}
+          key={`${r.id}-${handoverTick}`}
           r={r}
+          handover={getHandover(r.id)}
           onMessage={(x) => navigate(`/messages?listing=${x.listingId}&booked=1`)}
           onRate={(rental) => setReviewing(rental)}
           onDownload={handleDownload}
+          onContract={(rental, d) => {
+            const isRem = Boolean(rental.isRemote)
+            setContractCtx({
+              id: rental.id,
+              listing: { title: d.title, address: d.address },
+              owner: { name: d.owner?.short || 'Владелец' },
+              tenant: { fio: user?.name || '—', iin: 'подтверждён при оплате', phone: user?.phone || '—' },
+              start: fmtDate(isRem ? rental.startDate : rental.start),
+              end: fmtDate(isRem ? rental.endDate : rental.end),
+              months: rental.months || 1,
+              total: isRem ? rental.paidAmount : rental.paid,
+            })
+          }}
+          onHandover={(rental, d) => setHandoverCtx({ rental, d })}
         />
       ))}
+      <HandoverModal
+        open={!!handoverCtx}
+        onClose={() => setHandoverCtx(null)}
+        rentalId={handoverCtx?.rental?.id}
+        listingTitle={handoverCtx?.d?.title || ''}
+        initialData={handoverCtx ? getHandover(handoverCtx.rental.id) : null}
+        onSaved={() => {
+          setHandoverTick((t) => t + 1)
+          toast('Фото-акт зафиксирован — Storage Shield активен')
+        }}
+      />
+      <ContractModal
+        open={!!contractCtx}
+        onClose={() => setContractCtx(null)}
+        data={contractCtx}
+      />
       <ReviewModal
         key={reviewing?.id}
         rental={reviewing}

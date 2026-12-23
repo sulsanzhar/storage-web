@@ -10,6 +10,7 @@ import { Model3DPanel, modelState, QualityBadge, usePhotoQuality } from './Model
 import Storage3DModal from '../three/Storage3DModal'
 import { estimatePrice } from '../api/pricing'
 import { districtLabelToCode } from '../search/mappers'
+import { OwnerKycBlock } from '../shield/OwnerKyc'
 import { isHeicFile, isImageFile, preparePhoto } from './photoUpload'
 import {
   ACCESS, AMENITIES, CHANNELS, digits, DISTRICTS, HOURS, MAX_PHOTOS, MAX_SIZE, MIN_PHOTOS, metaLine, previewTitle, TERMS, TYPES, typeOf,
@@ -550,10 +551,12 @@ export function StepReview({ f, set, goTo, errors }) {
         </div>
         {m && <Storage3DModal open={open3d} onClose={() => setOpen3d(false)} room={m.room} initialItems={m.fixtures} title="3D-модель вашего помещения" subtitle="Так её увидят арендаторы в объявлении" />}
 
+        <OwnerKycBlock form={f} ownerName={f.owner} />
+
         <label className={`check rv__confirm ${errors.confirm ? 'is-error' : ''}`}>
           <input type="checkbox" checked={f.confirm} onChange={(e) => set({ confirm: e.target.checked })} />
           <span className="box">{f.confirm && <Check size={12} strokeWidth={3} />}</span>
-          Подтверждаю, что я владелец помещения или имею право сдавать его в аренду, а данные указаны верно
+          Подтверждаю, что я владелец помещения (или имею право сдавать его), данные указаны верно, и принимаю договор хранителя (Глава 39 ГК РК)
         </label>
         <div className="mod-note">
           <Clock size={19} />
